@@ -116,7 +116,13 @@ export default function Learn() {
                 </div>
                 <div>
                   <h1 className="text-3xl font-bold text-foreground">Learn</h1>
-                  <p className="text-muted-foreground text-sm mt-0.5">How money got here: short, sourced lessons in monetary history. Background for the <a href="/thesis" className="underline hover:text-foreground">thesis</a>.</p>
+                  <p className="text-muted-foreground text-sm mt-0.5 max-w-2xl leading-relaxed">
+                    Start with Bretton Woods. The U.S. promised to exchange dollars for gold at $35 an ounce.
+                    What happens when the dollars held abroad outgrow the gold available to redeem them?{' '}
+                    <a href="https://www.federalreservehistory.org/essays/gold-convertibility-ends" className="underline hover:text-foreground">Read the Fed’s account of 1971</a>,
+                    then try the Triffin dilemma. For Bitcoin’s answer to a different problem, double-spending, read the{' '}
+                    <a href="/thesis" className="underline hover:text-foreground">thesis</a>.
+                  </p>
                 </div>
               </div>
             </div>

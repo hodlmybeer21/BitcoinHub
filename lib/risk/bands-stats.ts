@@ -17,7 +17,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     const { closes, timestamps, meta } = await fetchDailyCloses(symbol, FETCH_DAYS);
 
     const isBTC = symbol === 'BTC';
-    const series = computeRiskSeries(closes, isBTC);
+    const series = computeRiskSeries(closes, isBTC, timestamps);
     const stats = computeBandStats(series.risk, timestamps, days);
 
     return res.status(200).json({

@@ -59,7 +59,7 @@ export function confidenceForYears(years: number): Confidence {
  * Compute the full composite risk for a daily price series.
  * Returns series aligned to closes (NaN during warmup).
  */
-export function computeRiskSeries(closes: number[], isBTC: boolean = false): {
+export function computeRiskSeries(closes: number[], isBTC: boolean = false, timestamps?: number[]): {
   risk: number[];
   mmZ: number[];
   rsi: number[];
@@ -75,8 +75,16 @@ export function computeRiskSeries(closes: number[], isBTC: boolean = false): {
                                               // ~5 bars/week; use 1000 ≈ 200w * 5.
   const ma200wSeries = smaSeries(closes, 1000);
 
-  const cycleState = getCurrentCycleState();
-  const cyclePos = new Array<number>(n).fill(isBTC ? cycleState.cyclePosition : 0.5);
+  if (timestamps && (timestamps.length !== n || timestamps.some(t => !Number.isFinite(new Date(t * 1000).getTime())))) {
+    throw new Error('Expected one Unix timestamp in seconds per close');
+  }
+  // Only undated daily fixtures assume uninterrupted closes ending today.
+  const end = Date.now();
+  const cyclePos = closes.map((_, i) => {
+    if (!isBTC) return 0.5;
+    const date = new Date(timestamps ? timestamps[i] * 1000 : end - (n - 1 - i) * 86400000);
+    return getCurrentCycleState(date).cyclePosition;
+  });
 
   const risk = new Array<number>(n).fill(NaN);
   for (let i = 0; i < n; i++) {
@@ -99,7 +107,7 @@ export function computeRiskSeries(closes: number[], isBTC: boolean = false): {
  * Compute the current risk snapshot for a price series.
  * Pulls the latest non-NaN value from the risk series.
  */
-export function computeCurrentRisk(closes: number[], isBTC: boolean = false): {
+export function computeCurrentRisk(closes: number[], isBTC: boolean = false, timestamps?: number[]): {
   risk: number;
   band: RiskBandDef;
   confidence: Confidence;
@@ -114,7 +122,7 @@ export function computeCurrentRisk(closes: number[], isBTC: boolean = false): {
   if (n < 250) {
     throw new Error(`Need ≥250 closes for risk computation, got ${n}`);
   }
-  const series = computeRiskSeries(closes, isBTC);
+  const series = computeRiskSeries(closes, isBTC, timestamps);
 
   // Find the latest valid risk value (walk backwards).
   let idx = -1;
@@ -136,7 +144,7 @@ export function computeCurrentRisk(closes: number[], isBTC: boolean = false): {
     rsi: Number.isFinite(series.rsi[idx]) ? round(series.rsi[idx], 1) : null,
     cyclePos: round(series.cyclePos[idx], 4),
     d200w: Number.isFinite(series.d200w[idx]) ? round(series.d200w[idx], 4) : null,
-    asOf: new Date().toISOString(),
+    asOf: new Date(timestamps ? timestamps[idx] * 1000 : Date.now() - (n - 1 - idx) * 86400000).toISOString(),
   };
 }
 
@@ -156,7 +164,7 @@ export function computeRiskTimeSeries(
 
   // Compute risk on the FULL input — the z-score warmup needs the full
   // 1460-day history. We can't slice before computing risk.
-  const series = computeRiskSeries(closes, isBTC);
+  const series = computeRiskSeries(closes, isBTC, timestamps);
 
   // Optional window: only include points whose timestamp is within the
   // last `windowDays` of the series.
@@ -361,10 +369,10 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     const days = Number(req.query?.days ?? 3650);
 
     const { fetchDailyCloses } = await import('./quote.js');
-    const { closes, meta } = await fetchDailyCloses(symbol, days);
+    const { closes, timestamps, meta } = await fetchDailyCloses(symbol, days);
 
     const isBTC = symbol === 'BTC';
-    const snapshot = computeCurrentRisk(closes, isBTC);
+    const snapshot = computeCurrentRisk(closes, isBTC, timestamps);
 
     return res.status(200).json({
       ...snapshot,

@@ -148,7 +148,7 @@ export const BITCOIN_OBITUARIES: ObituaryEvent[] = [
 // Keep formula + interpretation short — they render as cards & headings.
 
 export interface LawCard {
-  id: 'metcalfe' | 'bass' | 'lindy';
+  id: 'metcalfe' | 'bass' | 'lindy' | 'reed' | 'power' | 's2f' | 'nakamoto' | 'perez';
   name: string;
   emoji: string;
   tagline: string;
@@ -164,31 +164,31 @@ export const LAWS: LawCard[] = [
     name: "Metcalfe's Law",
     emoji: '🔗',
     tagline: 'A network is worth more the more people use it.',
-    formula: 'Value ≈ n²   (or n·log n, which fits BTC better)',
+    formula: 'Value ≈ n²   (or n·log n, an alternative)',
     whyItMatters:
-      "If Metcalfe holds, Bitcoin's market cap should track active addresses squared. We chart both, on the same time axis, to see whether the market is pricing the network effect — and whether the gap is closing.",
+      "Double the address count and the square model gives you four times the value. Would you pay four times as much if the same people just used more addresses?",
     sourceLink: 'https://en.wikipedia.org/wiki/Metcalfe%27s_law',
-    sourceLabel: 'Metcalfe (2013)',
+    sourceLabel: 'Wikipedia: Metcalfe’s law',
   },
   {
     id: 'bass',
     name: 'Bass Diffusion / S-Curve',
     emoji: '📈',
-    tagline: 'New technologies grow on an S-curve. Innovators → majority → laggards.',
+    tagline: 'What would adoption look like if early users brought in their friends?',
     formula: 'Adopters(t) = m · (1 − e^(−(p+q)·t)) / (1 + (q/p)·e^(−(p+q)·t))',
     whyItMatters:
-      "Bitcoin is often called 'the internet of money.' We overlay BTC active addresses against internet users, each on its own year-since-launch axis. When normalized, the S-curves track — and the slope says where BTC is in its adoption cycle.",
+      "Internet users are people. Active addresses can go quiet when people save, or when payments move off-chain. Lining up launch dates makes the shapes easier to compare. It can’t tell us how many people are left to adopt Bitcoin.",
     sourceLink: 'https://en.wikipedia.org/wiki/Bass_diffusion_model',
-    sourceLabel: 'Bass (1969)',
+    sourceLabel: 'Wikipedia: Bass diffusion',
   },
   {
     id: 'lindy',
     name: 'The Lindy Effect',
     emoji: '🪨',
-    tagline: 'The longer a thing has survived, the longer it will survive.',
+    tagline: 'Can survival so far tell us anything about staying power?',
     formula: 'Expected remaining life ∝ current age',
     whyItMatters:
-      "Bitcoin has been 'declared dead' nearly 500 times since 2009. Each failed obituary extends the Lindy life expectancy. We overlay the running obituary count against BTC price — a perfect monotone climb that the price has outpaced every single time.",
+      "An obituary count can only go up, even if nobody reads the headlines. Bitcoin surviving a failure that could have stopped payments tells us more than another bad price call.",
     sourceLink: 'https://99bitcoins.com/bitcoin-obituaries/',
     sourceLabel: '99bitcoins obituaries',
   },
@@ -196,21 +196,21 @@ export const LAWS: LawCard[] = [
     id: 'reed',
     name: "Reed's Law",
     emoji: '🕸️',
-    tagline: 'A network that lets people form groups grows exponentially, not quadratically.',
-    formula: 'Value ∝ 2ⁿ   (n = number of possible subgroups)',
+    tagline: 'Count possible groups instead of pairs.',
+    formula: 'Value ∝ 2ⁿ   (n = number of members)',
     whyItMatters:
-      "Metcalfe counts pairs (n²). Reed counts groups (2ⁿ). Bitcoin's group-forming layer is the Lightning Network — each new channel unlocks exponentially more routing possibilities. We chart LN channel count + total capacity to show the network's group-formation capacity.",
+      "A new Lightning channel between two well-connected nodes may add less reach than a single channel to an isolated town. Public capacity tells you neither how much moved nor which direction a payment can go.",
     sourceLink: 'https://en.wikipedia.org/wiki/Reed%27s_law',
-    sourceLabel: 'Reed (1999)',
+    sourceLabel: 'Wikipedia: Reed’s law',
   },
   {
     id: 'power',
     name: 'Power Law / Zipf',
     emoji: '⚖️',
-    tagline: 'A small number of nodes hold a large share of any network. Always.',
+    tagline: 'How much of the total sits at the top?',
     formula: 'P(rank) ∝ rank^(−α),   α ≈ 1',
     whyItMatters:
-      "BTC wealth distribution and mining hashrate distribution both follow near-perfect power laws. On a log-log chart, a power law is a straight line — and BTC's two are textbook straight lines. We chart the current snapshot of both, then show the Lorenz curve for address balances.",
+      "A large address might hold customer funds for an exchange. A mining pool can coordinate many independent miners. Concentration at an address or pool is worth watching, but it doesn’t tell you who owns the coins or the machines.",
     sourceLink: 'https://en.wikipedia.org/wiki/Power_law',
     sourceLabel: 'Zipf / Pareto',
   },
@@ -218,34 +218,34 @@ export const LAWS: LawCard[] = [
     id: 's2f',
     name: 'Stock-to-Flow',
     emoji: '🏆',
-    tagline: 'Scarcity drives value. Bitcoin gets scarcer every 4 years, on schedule.',
+    tagline: 'How many years of new issuance would it take to match the existing supply?',
     formula: 'S2F = circulating_supply ÷ annual_new_supply',
     whyItMatters:
-      "PlanB's model tracked BTC price remarkably well 2013–2021. Then it broke — 2022–2024 saw the price drop while S2F kept climbing. We chart both honestly: the historic fit, the recent divergence, and what it teaches about any single-law model of price.",
+      "Hold the stock constant and halve issuance. The ratio doubles even if buyers walk away. That’s why the halving schedule makes a better supply calendar than a price target.",
     sourceLink: 'https://en.wikipedia.org/wiki/Stock_to_flow',
-    sourceLabel: 'PlanB (2019)',
+    sourceLabel: 'Wikipedia: stock-to-flow',
   },
   {
     id: 'nakamoto',
     name: "Nakamoto's Law",
     emoji: '⛏️',
-    tagline: "Bitcoin's security budget compounds — hashrate doubles roughly every 2 years.",
+    tagline: "How quickly has mining power grown?",
     formula: 'Hashrate(t) ≈ Hashrate(t₀) · 2^((t−t₀) / doubling_period)',
     whyItMatters:
-      'Every halving, the per-block reward halves — yet miners keep investing more in proof-of-work compute. The result: BTC network hashrate has compounded for 17 years straight, mirroring Moore\'s Law for transistors. We chart the actual curve and measure the doubling period.',
-    sourceLink: 'https://github.com/bitcoin/bitcoin',
-    sourceLabel: 'Hashrate data · mempool.space',
+      "Hashrate measures guesses per second. More efficient machines can make more guesses on the same electricity bill. Compare the doubling time across periods before assuming it holds for the next one.",
+    sourceLink: 'https://bitcoin.org/bitcoin.pdf',
+    sourceLabel: 'Bitcoin white paper, §4: proof-of-work',
   },
   {
     id: 'perez',
     name: "Perez's Techno-Economic Revolutions",
     emoji: '🌀',
-    tagline: 'Every ~50 years, a new technology reshapes the entire economy.',
+    tagline: 'When does a speculative boom turn into everyday use?',
     formula: 'Surge (front-loaded) → Installation period → Deployment period → Maturity',
     whyItMatters:
-      "Carlota Perez's framework maps 5 historical revolutions: steam (1771), steel & railways (1829), electricity & heavy engineering (1875), mass production & automobiles (1908), information & telecom (1971). Bitcoin's 2009 launch fits the pattern — potentially the 6th, with the monetary infrastructure missing from prior revolutions.",
+      "Calling Bitcoin a sixth wave is our bet, not a finding by Carlota Perez. One test: do people keep using the payment network after the speculative money leaves?",
     sourceLink: 'https://en.wikipedia.org/wiki/Carlota_Perez',
-    sourceLabel: 'Perez (2002, 2015)',
+    sourceLabel: 'Wikipedia: Carlota Perez',
   },
 ];
 
@@ -466,6 +466,6 @@ export const PEREZ_REVOLUTIONS: PerezRevolution[] = [
     duration: '~17+ years so far',
     coreCountry: 'Distributed',
     technologies: ['Bitcoin', 'Lightning Network', 'Stablecoins', 'ZK proofs', 'DeFi'],
-    summary: 'Decentralized monetary infrastructure. The first revolution to address money itself. Still in the "installation" phase — infrastructure is being built, broad adoption is the next stage.',
+    summary: 'Our proposed sixth wave. Building exchanges and payment channels is easier to measure than repeat use. Broad adoption remains an open question.',
   },
 ];

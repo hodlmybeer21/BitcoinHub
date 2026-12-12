@@ -1,7 +1,5 @@
 // BitcoinHub — /sources
-// Free public data sources that power every number on BitcoinHub.
-// We do not use paid feeds, do not sell your data, and do not run third-party trackers.
-// Every endpoint below is either fully public (no key) or has a generous free tier.
+// Selected feeds and interpretation notes.
 
 import React from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -24,9 +22,17 @@ interface SourceItem {
 const SOURCES: SourceItem[] = [
   // Macro / rates
   {
+    name: 'FRED — 5-Year Breakeven Inflation Rate (T5YIE)',
+    url: 'https://fred.stlouisfed.org/series/T5YIE',
+    powers: 'Compare nominal and inflation-protected Treasury yields over the next five years. A 5y5y forward rate looks at the five years after that. Check the series ID if a chart calls T5YIE a forward rate.',
+    frequency: 'daily',
+    coverage: 'U.S. Treasuries',
+    category: 'macro',
+  },
+  {
     name: 'FRED — St. Louis Fed (CSV API)',
     url: 'https://fred.stlouisfed.org/',
-    powers: 'US macro series — Fed balance sheet (WALCL), reverse repo (RRPONTSYD), M1/M2 money supply (M1SL, M2SL), 2s10s spread (T10Y2Y), 3m10y spread (T10Y3M), 30Y mortgage (MORTGAGE30US), 5y5y breakeven (T5YIE), CPI/CPILFESL, unemployment (UNRATE), initial jobless claims (ICSA), NFCI. Drives the /macro dashboard and the M2 / 10Y TNX tiles on /analytics.',
+    powers: 'US macro series — Fed balance sheet (WALCL), reverse repo (RRPONTSYD), M1/M2 money supply (M1SL, M2SL), 2s10s spread (T10Y2Y), 3m10y spread (T10Y3M), 30Y mortgage (MORTGAGE30US), headline CPI, core CPI (CPILFESL), unemployment (UNRATE), initial jobless claims (ICSA), NFCI. Drives the /macro dashboard and the M2 / 10Y TNX tiles on /analytics.',
     frequency: 'daily / weekly / monthly (per series)',
     coverage: '1948 → present (varies by series)',
     category: 'macro',
@@ -34,9 +40,9 @@ const SOURCES: SourceItem[] = [
   {
     name: 'NY Fed Markets — Effective Fed Funds Rate',
     url: 'https://markets.newyorkfed.org/api/rates/unsecured/effr/last/30.json',
-    powers: 'Current EFFR + target range + 30-day trajectory. Drives the FedWatch tile on /analytics.',
+    powers: 'The effective federal funds rate is an overnight borrowing rate. Its distance from the target range does not give the odds of a cut at the next meeting.',
     frequency: 'daily (cached 30 min)',
-    coverage: 'last 30 days',
+    coverage: 'last 30 observations',
     category: 'macro',
   },
 
@@ -88,7 +94,7 @@ const SOURCES: SourceItem[] = [
   {
     name: 'Deribit — public options',
     url: 'https://docs.deribit.com/',
-    powers: 'BTC options put/call ratio, top strikes, recent trades near current price. Drives /api/options-flow and the OI-based liquidation zones widget on /analytics.',
+    powers: 'BTC options trades and strikes. Open interest counts outstanding contracts. Neither that tally nor recent trade volume reveals the leverage behind a position.',
     frequency: 'on-demand',
     coverage: 'live',
     category: 'derivatives',
@@ -106,7 +112,7 @@ const SOURCES: SourceItem[] = [
   {
     name: 'alternative.me — Crypto Fear & Greed Index',
     url: 'https://alternative.me/crypto/fear-and-greed-index/',
-    powers: 'Crypto Fear & Greed Index — sentiment composite from volatility, momentum, social media, surveys, dominance, trends. Drives the F&G tile on the home hero and /analytics tier 1.',
+    powers: 'The index uses volatility and momentum among other inputs. It can echo price swings, so a jump in the score is weak evidence of independent confirmation.',
     frequency: 'daily',
     coverage: '2018-02-01 → present',
     category: 'sentiment',
@@ -141,14 +147,12 @@ export default function Sources() {
               Our sources
             </Badge>
             <h1 className="text-3xl sm:text-4xl font-bold text-foreground leading-tight mb-4">
-              Every number traces to a public endpoint.
+              Where the numbers come from
             </h1>
             <p className="text-base text-muted-foreground max-w-3xl leading-relaxed">
-              BitcoinHub does not use paid feeds. We do not sell your data. We do not run
-              third-party trackers on the site. Every chart, KPI, and risk number on
-              BitcoinHub is computed from one of the free public APIs below — most
-              require no API key, all are documented, and every entry links to the
-              original source.
+              Start with the observation date. A dashboard refreshed this morning can still show
+              last month’s money supply. These are the main feeds we use. The comparisons,
+              cycle labels and model assumptions are ours.
             </p>
           </header>
 
@@ -173,7 +177,7 @@ export default function Sources() {
                             rel="noopener noreferrer"
                             className="text-xs text-orange-400 hover:underline inline-flex items-center gap-0.5"
                           >
-                            docs <ExternalLink className="w-3 h-3" />
+                            source <ExternalLink className="w-3 h-3" />
                           </a>
                           <Badge variant="outline" className={`text-[10px] ${meta.cls}`}>
                             {meta.label}
@@ -212,12 +216,11 @@ export default function Sources() {
               .
             </p>
             <p className="text-xs">
-              Last verified 2026-08-21. If a source is unreachable, the relevant tile
-              shows the last cached value with a "stale" indicator rather than a blank screen.
+              A dash means the reading is missing, not zero. For historical comparisons, check whether the source revised earlier observations.
             </p>
             <Link href="/thesis">
               <span className="inline-flex items-center gap-1 text-xs text-primary hover:text-primary/80 cursor-pointer mt-2">
-                <ArrowLeft className="w-3 h-3" /> The white paper breakdown (10 sections)
+                <ArrowLeft className="w-3 h-3" /> Read the abstract and all 12 sections of the white paper
               </span>
             </Link>
           </footer>

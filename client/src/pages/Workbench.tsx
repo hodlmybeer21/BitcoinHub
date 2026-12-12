@@ -1,6 +1,7 @@
 // BitcoinHub Workbench — No-Code Indicator Builder
 // /workbench — main page
 
+import { backtestAssumptions, benchmarkName, portfolioWeights, readToolData } from '@/components/workbench/data';
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useSearch } from "wouter";
@@ -689,10 +690,15 @@ export default function Workbench() {
   const [backtestLoading, setBacktestLoading] = useState(false);
   const [backtestError, setBacktestError] = useState<string | null>(null);
   const [backtestMode, setBacktestMode] = useState<'single' | 'portfolio'>('single');
-  const [backtestWeights, setBacktestWeights] = useState<Record<string, number>>(() => {
-    const eq = 1 / 7;
-    return { BTC: eq, IBIT: eq, FBTC: eq, MSTR: eq, COIN: eq, MARA: eq, RIOT: eq };
-  });
+  const equalPercent = { BTC: '14.29', IBIT: '14.29', FBTC: '14.29', MSTR: '14.29', COIN: '14.28', MARA: '14.28', RIOT: '14.28' };
+  const [backtestWeights, setBacktestWeights] = useState<Record<string, string>>(equalPercent);
+  const weights = portfolioWeights(backtestWeights);
+  const validDates = backtestStart >= '2014-09-17' && backtestStart < backtestEnd && backtestEnd <= todayISO();
+
+  useEffect(() => {
+    setBacktestResult(null);
+    setBacktestError(null);
+  }, [backtestMode, backtestStart, backtestEnd, backtestWeights, formula]);
 
   // Backtest publish state (Phase 9, 2026-08-19) — Share-to-gallery dialog
   // after a backtest completes. POSTs the full result to
@@ -764,7 +770,7 @@ export default function Workbench() {
         range: { start: backtestStart, end: backtestEnd },
       };
       if (backtestMode === 'portfolio') {
-        body.weights = backtestWeights;
+        body.weights = weights;
       }
       const res = await apiRequest('POST', '/api/workbench/backtest', body);
       const json = await res.json();
@@ -839,20 +845,20 @@ export default function Workbench() {
 
   const blocksQuery = useQuery<{ blocks: BlockMeta[] }>({
     queryKey: ['/api/workbench/blocks'],
-    queryFn: () => fetch('/api/workbench/blocks').then(r => r.json()),
+    queryFn: () => fetch('/api/workbench/blocks').then(r => readToolData<{ blocks: BlockMeta[] }>(r, 'blocks')),
     staleTime: 24 * 60 * 60 * 1000,
   });
 
   const templatesQuery = useQuery<{ templates: Template[] }>({
     queryKey: ['/api/workbench/templates'],
-    queryFn: () => fetch('/api/workbench/templates').then(r => r.json()),
+    queryFn: () => fetch('/api/workbench/templates').then(r => readToolData<{ templates: Template[] }>(r, 'templates')),
     staleTime: 24 * 60 * 60 * 1000,
   });
 
   const evaluateMutation = useMutation<EvalResult, Error, void>({
     mutationFn: async () => {
       const res = await apiRequest('POST', '/api/workbench/evaluate', { formula, range });
-      return res.json();
+      return readToolData<EvalResult>(res, 'series', 'sources', 'errors');
     },
   });
 
@@ -878,14 +884,12 @@ export default function Workbench() {
     };
     const next = [...saved, item].slice(-50); // cap at 50
     setSaved(next);
-    persistSaved(next);
     setSaveDialog({ open: false, name: '' });
   }
 
   function deleteIndicator(id: string) {
     const next = saved.filter(s => s.id !== id);
     setSaved(next);
-    persistSaved(next);
   }
 
   function applyTemplate(t: Template) {
@@ -922,13 +926,21 @@ export default function Workbench() {
     }
   }
 
+  async function copyText(text: string, confirmation = 'Copied.') {
+    try {
+      await navigator.clipboard.writeText(text);
+      setToast(confirmation);
+      setTimeout(() => setToast(null), 2500);
+    } catch {
+      window.prompt('Clipboard unavailable. Copy manually:', text);
+    }
+  }
+
   function shareIndicatorUrl(ind: SavedIndicator) {
     try {
       const payload = encodeURIComponent(btoa(JSON.stringify(buildIndicatorPayload(ind))));
       const url = `${window.location.origin}/workbench?import=${payload}`;
-      navigator.clipboard?.writeText(url);
-      setToast(`Share URL copied — paste anywhere to share "${ind.name}".`);
-      setTimeout(() => setToast(null), 2500);
+      void copyText(url, `Share URL copied for "${ind.name}".`);
     } catch (e) {
       setToast(`Share failed: ${String(e)}`);
       setTimeout(() => setToast(null), 3000);
@@ -948,7 +960,6 @@ export default function Workbench() {
     };
     const next = [...saved, item].slice(-50);
     setSaved(next);
-    persistSaved(next);
     setFormula(item.formula);
     if (item.range) {
       setRange(item.range);
@@ -1089,7 +1100,9 @@ export default function Workbench() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-1.5">
-                {templatesQuery.isLoading ? (
+                {templatesQuery.isError ? (
+                  <Button variant="outline" onClick={() => templatesQuery.refetch()}>Retry templates</Button>
+                ) : templatesQuery.isLoading ? (
                   <Skeleton className="h-12 w-full" />
                 ) : (
                   templates.map(t => (
@@ -1166,7 +1179,9 @@ export default function Workbench() {
               </CardHeader>
               {showBlocks && (
                 <CardContent className="space-y-3">
-                  {blocksQuery.isLoading ? (
+                  {blocksQuery.isError ? (
+                  <Button variant="outline" onClick={() => blocksQuery.refetch()}>Retry blocks</Button>
+                ) : blocksQuery.isLoading ? (
                     <Skeleton className="h-12 w-full" />
                   ) : (
                     Object.entries(blocksByCategory).map(([cat, list]) => (
@@ -1222,6 +1237,7 @@ export default function Workbench() {
                     blocks={blocks}
                     positions={canvasPositions}
                     onPositionsChange={onCanvasPositionsChange}
+                    onInsertRequest={insertBlock}
                   />
                 )}
 
@@ -1249,7 +1265,7 @@ export default function Workbench() {
                     )}
                   </Button>
 
-                  <Button onClick={() => navigator.clipboard?.writeText(formula)} variant="outline" size="sm">
+                  <Button onClick={() => copyText(formula)} variant="outline" size="sm">
                     <Copy className="h-3 w-3 mr-1" /> Copy
                   </Button>
                 </div>
@@ -1453,7 +1469,7 @@ export default function Workbench() {
                     <div className="text-lg font-bold">Backtest</div>
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    Run this formula as a long/cash strategy over historical BTC-USD daily data.
+                    {backtestAssumptions}
                   </div>
                 </div>
                 <button onClick={() => setBacktestOpen(false)} className="text-muted-foreground hover:text-foreground">
@@ -1466,6 +1482,7 @@ export default function Workbench() {
                 {formula}
               </div>
 
+              <fieldset disabled={backtestLoading}>
               {/* Mode toggle: single asset (BTC) vs portfolio */}
               <div className="flex gap-2 mb-3">
                 <Button
@@ -1487,19 +1504,19 @@ export default function Workbench() {
               {/* Portfolio weights — shown when mode = portfolio */}
               {backtestMode === 'portfolio' && (() => {
                 const wsum = Object.values(backtestWeights).reduce((s, w) => s + (Number(w) || 0), 0);
-                const sumPct = wsum * 100;
-                const sumOk = Math.abs(wsum - 1) < 0.01;
+                const sumPct = wsum;
+                const sumOk = weights !== null;
                 return (
                   <div className="bg-muted/20 border border-border/30 rounded p-3 mb-3">
                     <div className="flex items-center justify-between mb-2">
                       <div className="text-xs text-muted-foreground">
-                        Portfolio weights ({sumPct.toFixed(1)}%{sumOk ? '' : ' — must sum to 100%'})
+                        Portfolio weights ({sumPct.toFixed(2)}%{sumOk ? '' : ' — enter 0–100% per asset, totaling 100%'})
                       </div>
                       <button
-                        onClick={() => setBacktestWeights({ BTC: 1/7, IBIT: 1/7, FBTC: 1/7, MSTR: 1/7, COIN: 1/7, MARA: 1/7, RIOT: 1/7 })}
+                        onClick={() => setBacktestWeights(equalPercent)}
                         className="text-[10px] text-orange-400 hover:underline"
                       >
-                        Equal weight
+                        Equal split (rounded)
                       </button>
                     </div>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -1509,10 +1526,11 @@ export default function Workbench() {
                           <Input
                             type="number"
                             min="0"
-                            max="1"
+                            aria-label={`${asset} weight in percent`}
+                            max="100"
                             step="0.01"
                             value={backtestWeights[asset]}
-                            onChange={e => setBacktestWeights({ ...backtestWeights, [asset]: Number(e.target.value) })}
+                            onChange={e => setBacktestWeights({ ...backtestWeights, [asset]: e.target.value })}
                             className="h-7 text-xs"
                           />
                           <span className="text-[10px] text-muted-foreground">%</span>
@@ -1549,9 +1567,11 @@ export default function Workbench() {
                 </div>
               </div>
 
+              {!validDates && <p role="alert">Choose a start before the end, between September 17, 2014 and today.</p>}
+              </fieldset>
               {/* Run button */}
               <div className="flex justify-end mb-4">
-                <Button onClick={runBacktest} disabled={backtestLoading || !formula}>
+                <Button onClick={runBacktest} disabled={backtestLoading || !formula.trim() || !validDates || (backtestMode === 'portfolio' && !weights)}>
                   {backtestLoading ? (
                     <>
                       <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
@@ -1585,14 +1605,14 @@ export default function Workbench() {
 
                   {/* Stats grid */}
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <StatCard label="Strategy Return" value={fmtPct(backtestResult.stats.totalReturnPct)} accent={backtestResult.stats.alphaPct >= 0 ? 'green' : 'red'} sub={`Buy & Hold: ${fmtPct(backtestResult.stats.buyHoldReturnPct)}`} />
-                    <StatCard label="Alpha" value={fmtPct(backtestResult.stats.alphaPct)} accent={backtestResult.stats.alphaPct >= 0 ? 'green' : 'red'} sub="vs buy & hold" />
+                    <StatCard label="Strategy Return" value={fmtPct(backtestResult.stats.totalReturnPct)} accent={backtestResult.stats.alphaPct >= 0 ? 'green' : 'red'} sub={`${benchmarkName(backtestResult.mode)}: ${fmtPct(backtestResult.stats.benchmarkReturnPct)}`} />
+                    <StatCard label="Return difference" value={fmtPct(backtestResult.stats.alphaPct).replace('%', ' pp')} accent={backtestResult.stats.alphaPct >= 0 ? 'green' : 'red'} sub="vs benchmark" />
                     <StatCard label="Annualized (CAGR)" value={fmtPct(backtestResult.stats.annualizedReturnPct)} accent="neutral" />
                     <StatCard label="Sharpe Ratio" value={backtestResult.stats.sharpeRatio.toFixed(2)} accent={backtestResult.stats.sharpeRatio >= 1 ? 'green' : backtestResult.stats.sharpeRatio >= 0 ? 'neutral' : 'red'} sub="annualized, 0 rf" />
                     <StatCard label="Max Drawdown" value={fmtPct(backtestResult.stats.maxDrawdownPct)} accent="red" />
-                    <StatCard label="Win Rate" value={fmtPct(backtestResult.stats.winRatePct)} accent="neutral" sub={`in-position days (${backtestResult.stats.totalDays} total)`} />
-                    <StatCard label="Exposure" value={fmtPct(backtestResult.stats.exposurePct)} accent="neutral" sub={`${backtestResult.stats.numTrades} trades`} />
-                    <StatCard label="Days" value={backtestResult.stats.totalDays.toLocaleString()} accent="neutral" sub={`${backtestResult.stats.signalDays} in position`} />
+                    <StatCard label="Positive days" value={fmtPct(backtestResult.stats.winRatePct)} accent="neutral" sub={`on positive signal days (${backtestResult.stats.totalDays} total)`} />
+                    <StatCard label="Positive signals" value={fmtPct(backtestResult.stats.exposurePct)} accent="neutral" sub={`${backtestResult.stats.numTrades} signal switches`} />
+                    <StatCard label="Days" value={backtestResult.stats.totalDays.toLocaleString()} accent="neutral" sub={`${backtestResult.stats.signalDays} positive signals`} />
                   </div>
 
                   {/* Equity curve chart */}
@@ -1631,13 +1651,13 @@ export default function Workbench() {
                             labelStyle={{ color: '#fb923c' }}
                             formatter={(v: number) => [`${v.toFixed(3)}x`, '']}
                           />
-                          <Line type="monotone" dataKey="buyHold" stroke="#888" strokeWidth={1.5} dot={false} name="Buy & Hold" />
+                          <Line type="monotone" dataKey="benchmark" stroke="#888" strokeWidth={1.5} dot={false} name={benchmarkName(backtestResult.mode)} />
                           <Line type="monotone" dataKey="strategy" stroke="#fb923c" strokeWidth={2} dot={false} name="Strategy" />
                         </LineChart>
                       </ResponsiveContainer>
                       <div className="flex items-center gap-4 text-[10px] mt-2">
                         <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-[#fb923c] inline-block"></span> Strategy</span>
-                        <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-[#888] inline-block"></span> Buy &amp; Hold</span>
+                        <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-[#888] inline-block"></span> {benchmarkName(backtestResult.mode)}</span>
                       </div>
                     </div>
                   )}
@@ -1697,7 +1717,7 @@ export default function Workbench() {
                             size="sm"
                             onClick={() => {
                               const url = `${typeof window !== 'undefined' ? window.location.origin : ''}/workbench/backtests/${encodeURIComponent(publishResult.dataKey)}`;
-                              navigator.clipboard?.writeText(url);
+                              void copyText(url);
                             }}
                           >
                             <Copy className="h-3 w-3 mr-1" /> Copy
@@ -1790,12 +1810,13 @@ export default function Workbench() {
 
 // Helper: format percentage with sign
 function fmtPct(v: number): string {
+  if (!Number.isFinite(v)) return '—';
   const sign = v >= 0 ? '+' : '';
   return `${sign}${v.toFixed(2)}%`;
 }
 
 // Helper: downsample equity curve for chart performance (~200 points)
-function downsampleEquity(curve: Array<{ date: string; strategy: number; buyHold: number }>): Array<{ date: string; strategy: number; buyHold: number }> {
+function downsampleEquity(curve: Array<{ date: string; strategy: number; benchmark: number }>): Array<{ date: string; strategy: number; benchmark: number }> {
   const MAX = 200;
   if (curve.length <= MAX) return curve;
   const step = Math.max(1, Math.floor(curve.length / MAX));

@@ -18,8 +18,8 @@ export default function PortfolioPaused() {
             These tools work without one:
           </p>
           <div className="flex flex-wrap justify-center gap-3">
-            <Link href="/portfolio/mpt"><Button>Portfolio MPT</Button></Link>
-            <Link href="/dca-simulator"><Button variant="outline">DCA Simulator</Button></Link>
+            <Button asChild><Link href="/portfolio/mpt">Explore portfolio allocations</Link></Button>
+            <Button asChild variant="outline"><Link href="/dca-simulator">Simulate monthly BTC purchases</Link></Button>
           </div>
         </CardContent>
       </Card>

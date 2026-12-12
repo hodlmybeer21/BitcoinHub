@@ -43,8 +43,8 @@ const ValueStat = ({ label, usd, gold, note, sources }: { label: string; usd: st
 );
 
 const LAWS = [
-  { id: 'metcalfe', name: "Metcalfe's Law", tagline: "Network value grows with users squared. How Bitcoin's curve compares with the internet's." },
-  { id: 'lindy', name: 'The Lindy Effect', tagline: 'The longer something survives, the longer it tends to last. Bitcoin is 17 years in.' },
+  { id: 'metcalfe', name: "Metcalfe's Law", tagline: "If users double, this model predicts four times the value. Does address growth really measure users?" },
+  { id: 'lindy', name: 'The Lindy Effect', tagline: 'Does surviving earlier crises tell us anything about the next one?' },
   { id: 's2f', name: 'Stock-to-Flow', tagline: 'The scarcity model fit 2013→2021 and broke 2022→2024. We chart both, honestly.' },
 ];
 
@@ -64,8 +64,7 @@ const Home = () => {
               Where are we in the <span className="text-primary">Bitcoin cycle?</span>
             </h1>
             <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-              Calm, sourced answers, updated daily. One clear read on the 4-year cycle, with every
-              number linked to where it came from.
+              Start with the price since the last halving. Then compare past cycles, check interest rates and test your own assumptions.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
               <Link href="/cycle">
@@ -80,12 +79,12 @@ const Home = () => {
                 onClick={scrollToSignup}
                 data-testid="hero-get-chart"
               >
-                <Mail className="mr-2 w-5 h-5" /> Get the free daily chart
+                <Mail className="mr-2 w-5 h-5" /> Read the newsletter
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
               Educational, not financial advice ·{' '}
-              <Link href="/sources" className="underline hover:text-foreground">See every data source</Link>
+              <Link href="/sources" className="underline hover:text-foreground">Data sources & methods</Link>
             </p>
           </motion.div>
 
@@ -94,6 +93,19 @@ const Home = () => {
           </motion.div>
         </div>
       </section>
+      <nav aria-label="Research paths" className="grid gap-3 sm:grid-cols-3 max-w-5xl mx-auto pb-10 px-2">
+        {[
+          ['/cycle/compare','01 · History','Is this cycle unusual?', 'Compare returns at the same day after each halving. Look for differences before assuming a repeat.'],
+          ['/macro','02 · Context','What changed in rates?', 'Compare Treasury yields with Bitcoin. A shared move can be a clue, but it does not establish cause.'],
+          ['/dca-simulator','03 · Experiment','How much did timing matter?', 'Keep the monthly amount fixed. Shift the start by a year and compare total contributions with ending value.'],
+        ].map(([href,kicker,title,detail]) => (
+          <Link key={href} href={href} className="block rounded-xl border border-border bg-card p-5 hover:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+            <span className="font-mono text-xs uppercase tracking-wider text-primary">{kicker}</span>
+            <h2 className="my-2 font-semibold text-lg">{title} ↗</h2>
+            <p className="text-sm leading-relaxed text-muted-foreground">{detail}</p>
+          </Link>
+        ))}
+      </nav>
 
       {/* ─── WHAT A DOLLAR BUYS (review #5) ─── */}
       <section className="bg-card/60 border-y border-muted/10 py-10 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8">
@@ -154,7 +166,7 @@ const Home = () => {
             <a href="https://x.com/hodlmybeer21" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">@HODLMyBeer21</a>
           </p>
           <p className="text-sm text-muted-foreground">
-            Researched with AI, edited by a human. Every number sourced.{' '}
+            Built with AI assistance. Check the methods and sources.{' '}
             <Link href="/about" className="underline hover:text-foreground">How it's made</Link>
           </p>
           <blockquote className="pt-3 text-sm italic text-muted-foreground/80">
@@ -173,7 +185,7 @@ const Home = () => {
         <div className="max-w-2xl mx-auto">
           <Card className="bg-gradient-to-br from-primary/[0.08] via-card to-card border-primary/15 p-6 md:p-10">
             <div className="text-center mb-6">
-              <h2 className="text-2xl md:text-3xl font-bold text-foreground">Get tomorrow's chart in your inbox</h2>
+              <h2 className="text-2xl md:text-3xl font-bold text-foreground">Bitcoin and macro notes by email</h2>
               <p className="text-base mt-2 text-muted-foreground">
                 {NEWSLETTER_NAME}: {NEWSLETTER_TAGLINE} Free.
               </p>

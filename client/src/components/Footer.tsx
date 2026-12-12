@@ -20,8 +20,7 @@ const Footer: React.FC = () => {
               <span className="text-sm font-semibold text-foreground">BitcoinHub</span>
             </div>
             <p className="mt-2 text-sm text-muted-foreground">
-              Where we are in the Bitcoin cycle. Calm, sourced, updated daily. Researched with AI,
-              edited by a human. Every number sourced.
+              Bitcoin research by Tyler, built with AI assistance. Compare cycles, examine the data and test a strategy without placing a trade.
             </p>
           </div>
 

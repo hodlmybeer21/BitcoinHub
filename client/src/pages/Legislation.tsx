@@ -110,7 +110,7 @@ const Legislation = () => {
             <div>
               <h1 className="text-3xl font-bold text-foreground">US Crypto Legislation</h1>
               <p className="text-muted-foreground">
-                Live bill status from congress.gov, with editorial framing for what it means for Bitcoin.
+                Start with the latest action. A vote to open debate, a vote to pass a bill and the date a law takes effect answer different questions.
               </p>
             </div>
           </div>
@@ -181,7 +181,7 @@ const Legislation = () => {
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground space-y-2 leading-relaxed">
             <p>
-              <strong className="text-foreground/90">Live data</strong>: Bill metadata, latest action, and the action timeline come from
+              <strong className="text-foreground/90">Congressional record</strong>: Bill metadata, latest action, and the action timeline come from
               {' '}
               <a href="https://api.congress.gov" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
                 api.congress.gov
@@ -195,9 +195,9 @@ const Legislation = () => {
               "What to watch next" notes are BitcoinHub's read, not predictions. We don't publish odds of passage.
             </p>
             <p>
-              <strong className="text-foreground/90">Caveats</strong>: congress.gov's action history only goes back so far;
-              very recent bills may have minimal history. If a bill becomes law (signed), it stops being the most
-              actionable signal — we keep it visible but mark it as signed.
+              <strong className="text-foreground/90">Two records worth opening</strong>: See{' '}
+              <a href="https://www.govinfo.gov/content/pkg/PLAW-119publ27/html/PLAW-119publ27.htm" className="underline">§20 of the GENIUS Act</a> for the effective date. For crypto custody, the vetoed resolution only tells half the story. Read{' '}
+              <a href="https://www.sec.gov/rules-regulations/staff-guidance/staff-accounting-bulletins/staff-accounting-bulletin-122" className="underline">SEC Staff Accounting Bulletin 122</a> to see what changed without a new law.
             </p>
           </CardContent>
         </Card>

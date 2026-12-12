@@ -310,39 +310,23 @@ export default function RiskMetric() {
   const bands = useBandStats();
   const thresholds = useRiskThresholds();
 
-  const isLoading = snapshot.isLoading || ts.isLoading || ind.isLoading || cycles.isLoading || bands.isLoading || thresholds.isLoading;
-  const hasError = snapshot.error || ts.error || ind.error || cycles.error || bands.error || thresholds.error;
+  const failed = [
+    { label: 'score', query: snapshot }, { label: 'history', query: ts },
+    { label: 'indicators', query: ind }, { label: 'cycles', query: cycles },
+    { label: 'bands', query: bands }, { label: 'thresholds', query: thresholds },
+  ].filter(({ query }) => query.error);
 
-  // Halving markers for the time series chart.
+  // A sampled series may not contain the exact event day. Use a UTC time axis.
+  const chartPoints = useMemo(() => ts.data?.points.map(p => ({ ...p, time: Date.parse(p.date) })) ?? [], [ts.data]);
+  const crossings = thresholds.data?.historical.filter(h =>
+    h.peakDate >= h.cycleStart && (h.currentCycle || h.peakDate < h.cycleEnd));
   const halvingMarkers = useMemo(() => {
     if (!ts.data) return [];
     return ts.data.halvings.map(h => ({
-      x: h.date,
+      x: Date.parse(h.date),
       label: `Halving ${h.cycleIndex}`,
     }));
   }, [ts.data]);
-
-  if (hasError) {
-    const err = (snapshot.error || ts.error || ind.error || cycles.error) as Error;
-    return (
-      <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Risk Indicator</h1>
-        <Card className="border-red-900/50">
-          <CardHeader>
-            <CardTitle className="text-red-400 flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5" /> Failed to load risk data
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground mb-3">{err.message}</p>
-            <Button onClick={() => { snapshot.refetch(); ts.refetch(); ind.refetch(); cycles.refetch(); }}>
-              Retry
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
 
   const s = snapshot.data;
   const i = ind.data;
@@ -357,22 +341,29 @@ export default function RiskMetric() {
             BTC Risk Indicator
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            0–1 cycle-position score combining Mayer Multiple z-score, RSI(14),
-            halving-cycle position, and 200-week MA distance.
+            The score combines Mayer Multiple z-score (55%), RSI (20%), halving-cycle position (15%)
+            and distance from a 1,000-day moving average (10%). A score of 0.70 does not mean a 70% chance of loss.
           </p>
         </div>
         {s && (
           <div className="text-xs text-muted-foreground">
-            As of {new Date(s.asOf).toUTCString()}
+            Price data as of {new Date(s.asOf).toUTCString()}
           </div>
         )}
       </div>
 
-      {/* Stat cards */}
+      {failed.length > 0 && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-amber-500">
+          <AlertTriangle className="w-5 h-5" />
+          Could not refresh {failed.map(({ label }) => label).join(', ')}. Readings may be missing or outdated.
+          <Button variant="outline" size="sm" disabled={failed.some(({ query }) => query.isFetching)}
+            onClick={() => failed.forEach(({ query }) => void query.refetch())}>Retry</Button>
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Risk Now</CardDescription>
+            <CardDescription>Latest score</CardDescription>
           </CardHeader>
           <CardContent>
             {snapshot.isLoading ? (
@@ -423,7 +414,7 @@ export default function RiskMetric() {
                   {thresholds.data.currentThreshold.toFixed(2)}
                 </div>
                 <div className="mt-2 text-xs text-muted-foreground">
-                  This cycle's historical top-zone threshold (Ben Cowen's method). Not a signal to buy or sell.
+                  Projected reference level, not a confirmed cycle top or trading signal.
                 </div>
                 {/* Progress bar showing currentRisk / threshold */}
                 <div className="mt-3 h-2 rounded-full overflow-hidden bg-muted/30 relative">
@@ -452,7 +443,7 @@ export default function RiskMetric() {
                 </div>
               </>
             ) : (
-              <div className="text-xs text-muted-foreground">BTC-only</div>
+              <div className="text-xs text-muted-foreground">Threshold unavailable</div>
             )}
           </CardContent>
         </Card>
@@ -470,7 +461,7 @@ export default function RiskMetric() {
                   {s.band.label}
                 </div>
                 <div className="mt-2 text-xs text-muted-foreground">
-                  Range {s.band.min.toFixed(2)}–{s.band.max.toFixed(2)}
+                  Range {s.band.min.toFixed(2)}–{Math.min(1, s.band.max).toFixed(2)}
                 </div>
                 <div className="mt-3 grid grid-cols-6 gap-0.5">
                   {[
@@ -540,35 +531,17 @@ export default function RiskMetric() {
               <Activity className="w-5 h-5" />
               4-Year Risk History
             </CardTitle>
-            <ShareChartButton
-              className="flex-shrink-0 mt-0.5"
-              title="Share the risk chart on X"
-              text={(() => {
-                // Risk Metric /risk page — was rendering "Risk indicator is
-                // temporarily unavailable / risk is not defined" because this
-                // IIFE referenced `risk` (the variable that doesn't exist on
-                // this page) instead of `snapshot` (the useRiskSnapshot() hook
-                // return). Pre-existing bug from the share-to-X feature in
-                // commit c480907. Wrapped the whole IIFE in try/catch so a
-                // future typo here doesn't take down the entire /risk page —
-                // the button falls back to a static share message instead.
-                try {
-                  const band = (typeof snapshot.data?.band === 'string' ? snapshot.data.band : snapshot.data?.band?.band) || 'neutral';
-                  const score = Number(snapshot.data?.risk ?? 0);
-                  const last = ts.data?.points?.[ts.data.points.length - 1];
-                  const lastScore = last ? Number(last.risk ?? score).toFixed(2) : score.toFixed(2);
-                  const lastBand = last?.band || band;
-                  return `BTC risk band: ${lastBand.replace('_', ' ')} (${lastScore}/1.00)\n` +
-                    `4-Year Risk History · live\n\n` +
-                    `Track it → bitcoinhub.goodbotai.tech/risk`;
-                } catch {
-                  return `BTC risk history · live\n\nTrack it → bitcoinhub.goodbotai.tech/risk`;
-                }
-              })()}
-            />
+            {s && !snapshot.error && Number.isFinite(s.risk) && (
+              <ShareChartButton
+                className="flex-shrink-0 mt-0.5"
+                title="Share the risk chart on X"
+                text={`BTC risk band: ${s.band.label} (${s.risk.toFixed(2)}/1.00) · Price data as of ${s.asOf}\n\nbitcoinhub.goodbotai.tech/risk`}
+              />
+            )}
           </div>
           <CardDescription>
-            Daily risk score with halving markers. Color = current band at that date.
+              Each Bitcoin score uses the halving-cycle position on that price date.
+              These sampled scores are reconstructions, not signals recorded at the time.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -578,13 +551,13 @@ export default function RiskMetric() {
             <div className="h-80">
               <ErrorBoundary label="Risk time series chart">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={ts.data.points} margin={{ top: 5, right: 24, left: 8, bottom: 5 }}>
+                  <LineChart data={chartPoints} margin={{ top: 5, right: 24, left: 8, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#333" />
                   <XAxis
-                    dataKey="date"
+                    dataKey="time" type="number" scale="time" domain={['dataMin', 'dataMax']}
                     stroke="#888"
                     fontSize={11}
-                    tickFormatter={(v: string) => v.slice(0, 7)}
+                    tickFormatter={(v: number) => new Date(v).toISOString().slice(0, 7)}
                   />
                   <YAxis domain={[0, 1]} stroke="#888" fontSize={11} />
                   <RTooltip content={<RiskTooltip />} />
@@ -609,9 +582,9 @@ export default function RiskMetric() {
                   {/* Band boundary reference lines — horizontal guides at the
                       six extreme-fear ↔ extreme-greed band edges. Subtle so
                       they don't compete with the data line. */}
-                  {[0.0, 0.2, 0.4, 0.6, 0.8, 1.0].map((y) => (
+                  {[0.15, 0.35, 0.50, 0.65, 0.80].map((y) => (
                     <ReferenceLine
-                      key={`band-${y.toFixed(1)}`}
+                      key={`band-${y}`}
                       y={y}
                       stroke="#475569"
                       strokeDasharray="1 6"
@@ -665,27 +638,22 @@ export default function RiskMetric() {
                       }}
                     />
                   ))}
-                  {thresholds.data?.historical
-                    .filter(h => ts.data?.points.some(p => p.date === h.peakDate))
-                    .map(h => {
-                      const peakPoint = ts.data?.points.find(p => p.date === h.peakDate);
-                      return (
+                  {crossings?.map(h => (
                         <ReferenceDot
                           key={`dot-${h.cycleIndex}`}
-                          x={h.peakDate}
+                        x={Date.parse(h.peakDate)}
                           y={h.peakRisk}
                           r={4}
-                          fill={peakPoint?.bandColor ?? '#ea580c'}
+                        fill="#ea580c"
                           stroke="#fff"
                           strokeWidth={1}
                         />
-                      );
-                    })}
+                  ))}
                 </LineChart>
                 </ResponsiveContainer>
               </ErrorBoundary>
             </div>
-          ) : null}
+            ) : <p className="text-sm text-muted-foreground">No history available.</p>}
         </CardContent>
       </Card>
 
@@ -697,10 +665,8 @@ export default function RiskMetric() {
             Historical Threshold Crossings
           </CardTitle>
           <CardDescription>
-            Ben Cowen's per-cycle cycle-top threshold (0.5 / 0.4 / 0.3). The
-            current-cycle row (⚑) uses a projected threshold and shows the
-            live status; historical rows reflect when the composite risk
-            crossed each cycle's threshold.
+            The flagged row uses a projected threshold. Earlier rows show when the score crossed
+            each reference level, not when Bitcoin necessarily peaked. Cycles without a dated peak in the available history are omitted.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -715,13 +681,13 @@ export default function RiskMetric() {
                     <th className="py-2 pr-3">Threshold</th>
                     <th className="py-2 pr-3">First cross</th>
                     <th className="py-2 pr-3">Peak risk</th>
-                    <th className="py-2 pr-3">Days above</th>
+                    <th className="py-2 pr-3">Days at/above</th>
                     <th className="py-2 pr-3">Top date</th>
                     <th className="py-2 pr-3">Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {thresholds.data.historical.map(h => (
+                    {crossings?.map(h => (
                     <tr
                       key={h.cycleIndex}
                       className="border-b border-muted/20"
@@ -766,7 +732,7 @@ export default function RiskMetric() {
                             border: `1px solid ${thresholdStatusColor(h.status)}44`,
                           }}
                         >
-                          {h.status === 'above' ? '▲' : h.status === 'approaching' ? '●' : '▼'} {h.status}
+                          {h.currentCycle ? h.status : h.triggered ? 'Reached' : 'Not reached'}
                         </span>
                       </td>
                     </tr>
@@ -1046,10 +1012,7 @@ export default function RiskMetric() {
             ))}
           </div>
           <div className="mt-4 text-xs text-muted-foreground">
-            <Badge variant="outline" className="mr-2">Phase 6 + 6a</Badge>
-            Composite math lives in <code className="text-xs">lib/risk/composite.ts</code>.
-            Workbench integration added 7 risk.* blocks to{' '}
-            <code className="text-xs">lib/workbench/blocks.ts</code>.
+            Confidence describes the amount of price history available, not the likelihood of a particular return.
           </div>
         </CardContent>
       </Card>

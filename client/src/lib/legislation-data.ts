@@ -70,9 +70,9 @@ export const LEGISLATION_EDITORIAL: EditorialOverlay[] = [
     stage: 'signed',
     currentStatus: 'Became Public Law 119-27 on July 18, 2025',
     whyItMatters:
-      "Indirect for BTC, but a strong signal for the wider crypto market. It sets up federal licensing for payment-stablecoin issuers, with reserve and audit requirements, and takes stablecoins out of the regulatory gray zone. Stablecoins are a major on-ramp for buying BTC, so a clearer US stablecoin regime matters for BTC liquidity.",
+      "The GENIUS Act covers payment stablecoins. If you trade BTC against a dollar token, the issuer’s reserves and redemption terms matter when you cash out. They don’t change how Bitcoin settles.",
     whatsNext:
-      'It is law. What remains is implementation: the rules Treasury and the banking regulators write under it.',
+      "Check §20 before using the signing date. The law takes effect on the earlier of two dates: 18 months after enactment or 120 days after the primary federal payment stablecoin regulators issue any final implementing regulations.",
   },
   {
     slug: 'clarity-act',
@@ -85,9 +85,9 @@ export const LEGISLATION_EDITORIAL: EditorialOverlay[] = [
     stage: 'passed_chamber',
     currentStatus: 'Passed the House 294-134 (July 17, 2025). In the Senate, cloture on the motion to proceed failed 49-50 (Sept 15, 2026).',
     whyItMatters:
-      "Direct for BTC. Defines digital commodities in statute (what BTC needs), gives the CFTC primary jurisdiction over them instead of the SEC, and creates a registration path for exchanges and custodians.",
+      "For a BTC holder, the practical question is which rules apply to the exchange handling a spot trade. Compare the registration and customer asset provisions in each version before assuming the House text will govern.",
     whatsNext:
-      'It needs 60 votes to get past the Senate procedural vote that failed in September 2026; a motion to reconsider that vote was entered. The latest congress.gov action is shown above.',
+      "A vote on whether to take up the bill is different from a vote to pass it. Look for the motion being voted on, then check which text it covers.",
     sponsorNote: 'Rep. French Hill (R-AR)',
   },
   {
@@ -101,9 +101,9 @@ export const LEGISLATION_EDITORIAL: EditorialOverlay[] = [
     stage: 'passed_chamber',
     currentStatus: 'Passed the House 219-210 (July 17, 2025)',
     whyItMatters:
-      "Direct for BTC's monetary thesis. It would bar the Federal Reserve from issuing a retail central bank digital currency (CBDC), which would otherwise compete with BTC as a digital form of money.",
+      "The House bill would limit a retail digital dollar issued through the Federal Reserve. That’s a different question from whether a private company can issue a dollar token or whether you can hold bitcoin yourself.",
     whatsNext:
-      'It needs Senate action to move. The latest congress.gov action is shown above.',
+      "Check whether the same restrictions appear in a larger bill. Follow the wording as well as the bill number.",
     sponsorNote: 'Rep. Tom Emmer (R-MN)',
   },
   {
@@ -117,7 +117,7 @@ export const LEGISLATION_EDITORIAL: EditorialOverlay[] = [
     stage: 'dead',
     currentStatus: 'Passed the House 279-136 (May 22, 2024); never got a Senate vote and expired with the 118th Congress',
     whyItMatters:
-      "The first bipartisan House vote to make the CFTC the main regulator for digital commodities like BTC. CLARITY in the 119th Congress picked up the same approach.",
+      "A House majority can tell you where lawmakers stood without changing the rules for a single exchange. Compare FIT21 with CLARITY to see which ideas carried over.",
     whatsNext:
       'Nothing pending. Kept for context.',
     retired: true,
@@ -133,7 +133,7 @@ export const LEGISLATION_EDITORIAL: EditorialOverlay[] = [
     stage: 'vetoed',
     currentStatus: 'Passed both chambers in May 2024, vetoed May 31, 2024; the House override failed July 11, 2024. The SEC then rescinded SAB 121 itself with SAB 122 (Jan 23, 2025).',
     whyItMatters:
-      "SAB 121 made firms that custody crypto for customers carry it as a balance-sheet liability, which kept most US banks out of BTC custody. That barrier is gone now that SAB 121 is rescinded.",
+      "Congress tried to overturn SEC staff guidance on accounting for customer crypto. The resolution failed, but the SEC staff later withdrew that guidance. Firms still have to assess potential losses from custody under applicable accounting rules.",
     whatsNext:
       'Nothing pending. Resolved by the SEC rather than Congress.',
     retired: true,

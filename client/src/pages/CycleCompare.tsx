@@ -147,8 +147,8 @@ interface OverlayResp {
 }
 
 // ── Formatters ────────────────────────────────────────────────────────────
-const fmtUSD = (n: number) =>
-  Number.isFinite(n)
+const fmtUSD = (n?: number | null) =>
+  n != null && Number.isFinite(n)
     ? n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n < 1 ? 2 : 0 })
     : '—';
 const fmtPct = (n: number) => {
@@ -158,7 +158,7 @@ const fmtPct = (n: number) => {
 };
 const fmtDate = (iso: string) =>
   new Date(iso + 'T00:00:00Z').toLocaleDateString('en-US', {
-    month: 'short', day: 'numeric', year: 'numeric',
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
   });
 
 // ── Section definitions (the chips above the overlay chart) ───────────────
@@ -205,15 +205,10 @@ export default function CycleCompare() {
           <div className="flex items-center gap-3">
             <GitCompareArrows className="h-7 w-7 text-[#F7931A]" />
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">Cycle Compare</h1>
-            <Badge variant="outline" className="border-[#F7931A]/40 text-[#F7931A] bg-[#F7931A]/5">
-              new
-            </Badge>
           </div>
           <p className="text-muted-foreground max-w-3xl">
-            Overlay Bitcoin's cycles on top of each other to compare the length and shape of
-            each phase — halving to top, top to bottom, bottom to next halving, or the full
-            4-year cycle. The chart below shows each cycle normalized to start at the same
-            point so the shape lines up day-for-day.
+          Align cycles at a common event to compare returns after the same number of days.
+          A partial line ends at the last available price, not a confirmed turning point.
           </p>
         </motion.div>
 
@@ -253,28 +248,28 @@ export default function CycleCompare() {
                 <span className="w-1 h-6 rounded" style={{ backgroundColor: MARKER_COLORS.halving }} />
                 <div>
                   <div className="font-semibold">Halving</div>
-                  <div className="text-xs text-muted-foreground">Block reward cut in half (~every 1,460 days)</div>
+                  <div className="text-xs text-muted-foreground">Block subsidy halves every 210,000 blocks</div>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-1 h-6 rounded" style={{ backgroundColor: MARKER_COLORS.ath }} />
                 <div>
-                  <div className="font-semibold">New ATH</div>
-                  <div className="text-xs text-muted-foreground">First close above all prior closes</div>
+                  <div className="font-semibold">Record close</div>
+                  <div className="text-xs text-muted-foreground">More than 0.01% above the prior high in this series</div>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-1 h-6 rounded" style={{ backgroundColor: MARKER_COLORS.top }} />
                 <div>
                   <div className="font-semibold">Cycle Top</div>
-                  <div className="text-xs text-muted-foreground">Highest close between this halving and the next</div>
+                  <div className="text-xs text-muted-foreground">Curated cycle high, not necessarily a closing price</div>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-1 h-6 rounded" style={{ backgroundColor: MARKER_COLORS.bottom }} />
                 <div>
                   <div className="font-semibold">Cycle Bottom</div>
-                  <div className="text-xs text-muted-foreground">Lowest close between this halving and the next</div>
+                  <div className="text-xs text-muted-foreground">Curated low following the cycle high</div>
                 </div>
               </div>
             </div>
@@ -290,7 +285,7 @@ export default function CycleCompare() {
 // ============================================================================
 
 function AnnotatedTab() {
-  const { data, isLoading, error } = useQuery<MarkersResp>({
+  const { data, isLoading, error, refetch } = useQuery<MarkersResp>({
     queryKey: ['/api/cycle/markers'],
     refetchOnWindowFocus: false,
     staleTime: 60 * 60 * 1000,
@@ -335,17 +330,10 @@ function AnnotatedTab() {
   // ts is added so ReferenceDot can position on the time-scaled X axis.
   const eventDots = useMemo(() => {
     if (!data || !chartData.length) return [];
-    const byDate = new Map(chartData.map(p => [p.date, p.price]));
+    const byDate = new Map(data.btcDaily.map(p => [p.date, p.price]));
     const allEvents: Array<{ kind: string; date: string; ts: number; price: number; label: string; cycle: string }> = [];
 
-    const priceAt = (isoDay: string): number | null => {
-      let px = byDate.get(isoDay);
-      if (px !== undefined) return px;
-      for (let i = chartData.length - 1; i >= 0; i--) {
-        if (chartData[i].date <= isoDay) return chartData[i].price;
-      }
-      return null;
-    };
+    const priceAt = (isoDay: string) => byDate.get(isoDay) ?? null;
 
     for (const ev of data.events) {
       if (!showMarkers[ev.kind as keyof typeof showMarkers]) continue;
@@ -389,7 +377,8 @@ function AnnotatedTab() {
         <CardHeader>
           <CardTitle className="text-base">Display options</CardTitle>
           <CardDescription>
-            Toggle markers and chart scale. Data: 2014-09-17 → today, from Yahoo Finance.
+            Dates are UTC. Dots use the daily price on the event date, which can differ from an intraday high or low.
+            {data?.source === 'fallback' && ' Limited history returned; earlier events may be missing.'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -422,24 +411,25 @@ function AnnotatedTab() {
         <CardHeader>
           <CardTitle className="text-base">BTC-USD with cycle markers</CardTitle>
           <CardDescription>
-            {data ? (
+            {data && chartData.length ? (
               <>
                 {data.btcDaily.length.toLocaleString()} daily closes ·{' '}
-                <span className="text-muted-foreground">first</span> {fmtUSD(firstPrice ?? 0)} →{' '}
-                <span className="text-muted-foreground">last</span> {fmtUSD(lastPrice ?? 0)}
+                {chartData[0].date}: {fmtUSD(firstPrice)} →{' '}
+                {chartData[chartData.length - 1].date}: {fmtUSD(lastPrice)}
                 {' '}(<span className={totalReturn >= 0 ? 'text-emerald-400' : 'text-red-400'}>{fmtPct(totalReturn)}</span>)
               </>
-            ) : 'Loading…'}
+            ) : isLoading ? 'Loading…' : 'No price history available.'}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {error ? (
             <div className="bg-red-500/10 border border-red-500/40 rounded p-3 text-sm text-red-300">
-              <AlertTriangle className="inline h-4 w-4 mr-1" /> Failed to load: {(error as Error).message}
+              <AlertTriangle className="inline h-4 w-4 mr-1" /> Chart data unavailable.{' '}
+              <button className="underline" onClick={() => refetch()}>Retry</button>
             </div>
           ) : isLoading || !data ? (
             <Skeleton className="h-[420px] w-full" />
-          ) : (
+          ) : !chartData.length ? null : (
             <ResponsiveContainer width="100%" height={420}>
               <ComposedChart data={chartData} margin={{ top: 16, right: 24, left: 8, bottom: 5 }}>
                 <CartesianGrid stroke="#333" strokeDasharray="3 3" />
@@ -540,7 +530,7 @@ function AnnotatedTab() {
                           {halving ? (
                             <>
                               <div>{fmtDate(halving.date)}</div>
-                              <div className="text-xs text-muted-foreground font-mono">{fmtUSD(halving.price ?? 0)}</div>
+                              <div className="text-xs text-muted-foreground font-mono">{fmtUSD(halving.price)}</div>
                             </>
                           ) : '—'}
                         </td>
@@ -548,7 +538,7 @@ function AnnotatedTab() {
                           {top ? (
                             <>
                               <div>{fmtDate(top.date)}</div>
-                              <div className="text-xs text-orange-400 font-mono">{fmtUSD(top.price ?? 0)}</div>
+                              <div className="text-xs text-orange-400 font-mono">{fmtUSD(top.price)}</div>
                             </>
                           ) : '—'}
                         </td>
@@ -556,10 +546,10 @@ function AnnotatedTab() {
                           {bottom ? (
                             <>
                               <div>{fmtDate(bottom.date)}</div>
-                              <div className="text-xs text-red-400 font-mono">{fmtUSD(bottom.price ?? 0)}</div>
+                              <div className="text-xs text-red-400 font-mono">{fmtUSD(bottom.price)}</div>
                             </>
                           ) : (
-                            <span className="text-muted-foreground">— projected Q4 2026</span>
+                            <span className="text-muted-foreground">No confirmed low</span>
                           )}
                         </td>
                         <td className={`py-2 px-2 text-right font-mono ${topROI != null && topROI >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
@@ -629,31 +619,33 @@ function OverlayTab() {
   // Schema: { cycleId, fromDate, us10y: [{date,value}], us30y: [...], dff: [...] }
   type YieldObs = { date: string; value: number };
   type YieldBlock = { cycleId: string; fromDate: string; us10y: YieldObs[]; us30y: YieldObs[]; dff: YieldObs[] };
-  const { data: yieldData } = useQuery<YieldBlock[]>({
+  const { data: yieldData, isLoading: ratesLoading, refetch: retryRates } = useQuery<YieldBlock[]>({
     queryKey: ['/fred/macro-overlay', data?.series?.map(s => `${s.cycleId}:${s.fromDate}:${s.toDate}`).join(',')],
     queryFn: async () => {
       if (!data?.series?.length) return [];
+      // Preserve the remaining overlays even when one FRED request fails.
+      const rates = async (id: string, q: string): Promise<YieldObs[]> => {
+        try {
+          const response = await fetch(`/api/fred/data?series_id=${id}&${q}`);
+          if (!response.ok) return [];
+          const { points } = await response.json();
+          return Array.isArray(points) ? points.filter(p => Number.isFinite(p.value)) : [];
+        } catch { return []; }
+      };
       const results = await Promise.all(
         data.series.flatMap(s => {
           const q = `start=${s.fromDate}&end=${s.toDate}`;
           return [
-            fetch(`/api/fred/data?series_id=DGS10&${q}`).then(r => r.json()),
-            fetch(`/api/fred/data?series_id=DGS30&${q}`).then(r => r.json()),
-            fetch(`/api/fred/data?series_id=DFF&${q}`).then(r => r.json()),
+            rates('DGS10', q), rates('DGS30', q), rates('DFF', q),
           ];
         })
       );
       return data.series.map((s, i) => ({
         cycleId: s.cycleId,
         fromDate: s.fromDate,
-        // FRED API returns the per-observation array as `points` (top-level
-        // keys: seriesId, definition, count, originalCount, points, meta,
-        // dataLagDays). Earlier this code read `observations` which is
-        // undefined on this endpoint — silently yielded [] and no macro
-        // lines drew on the chart.
-        us10y: (results[i * 3 + 0]?.points ?? []) as YieldObs[],
-        us30y: (results[i * 3 + 1]?.points ?? []) as YieldObs[],
-        dff:   (results[i * 3 + 2]?.points ?? []) as YieldObs[],
+        us10y: results[i * 3],
+        us30y: results[i * 3 + 1],
+        dff: results[i * 3 + 2],
       }));
     },
     enabled: selectedMacros.length > 0 && !!data?.series?.length,
@@ -703,7 +695,7 @@ function OverlayTab() {
       }
     }
     return Array.from(dayMap.values()).sort((a, b) => a.day - b.day);
-  }, [data, yieldData]);
+  }, [data, yieldData, selectedMacros]);
 
   // Vertical marker lines for halving/top/bottom events that fall within
   // each cycle's section. X axis is "days from section start" so we map
@@ -942,8 +934,8 @@ function OverlayTab() {
           <div className="flex flex-wrap gap-2">
             {([
               { key: 'us10y', label: 'US 10-Year', sublabel: 'DGS10 · cost-of-capital', color: '#67e8f9' },
-              { key: 'us30y', label: 'US 30-Year', sublabel: 'DGS30 · long-end auctions',  color: '#fde047' },
-              { key: 'dff',   label: 'Fed Funds',   sublabel: 'DFF · FOMC policy lever',   color: '#86efac' },
+              { key: 'us30y', label: 'US 30-Year', sublabel: 'DGS30 · 30-year yield',  color: '#fde047' },
+              { key: 'dff',   label: 'Fed Funds',   sublabel: 'DFF · effective rate',   color: '#86efac' },
             ] as const).map(m => {
               const checked = selectedMacros.includes(m.key);
               return (
@@ -971,6 +963,13 @@ function OverlayTab() {
               );
             })}
           </div>
+          {ratesLoading && <p className="mt-2 text-sm">Loading FRED observations…</p>}
+          {yieldData?.some(block => selectedMacros.some(key => !block[key].length)) && (
+            <p role="status" className="mt-2 text-sm text-amber-500">
+              Some selected rates have no observations for this period.{' '}
+              <button className="underline" onClick={() => retryRates()}>Retry rates</button>
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -990,7 +989,7 @@ function OverlayTab() {
                   </div>
                   {s.inProgress && (
                     <Badge variant="outline" className="border-amber-500/50 text-amber-400 bg-amber-500/10 text-[10px] uppercase tracking-wider font-semibold">
-                      live · day {s.days}
+                    partial · day {s.days}
                     </Badge>
                   )}
                 </div>
@@ -998,13 +997,12 @@ function OverlayTab() {
                   <Row label="From" value={`${fmtDate(s.fromDate)} (${preset.from})`} />
                   <Row label="To" value={
                     s.inProgress
-                      ? <span className="text-amber-400">today <span className="text-muted-foreground">(in progress — {s.toKind} not yet)</span></span>
+                    ? <span className="text-amber-400">{fmtDate(s.points.at(-1)?.date ?? s.toDate)} ({s.toKind} unconfirmed)</span>
                       : `${fmtDate(s.toDate)} (${s.toKind})`
                   } />
                   <Row label="Duration" value={
                     <span className="font-mono">
                       {s.days} days <span className="text-muted-foreground">({(s.days / 30.44).toFixed(1)} mo)</span>
-                      {s.inProgress && <span className="text-amber-400 ml-1">· live</span>}
                     </span>
                   } />
                   <Row label="Price change" value={
@@ -1013,7 +1011,7 @@ function OverlayTab() {
                       {s.inProgress && <span className="text-amber-400 ml-1 text-xs font-normal">(so far)</span>}
                     </span>
                   } />
-                  <Row label={s.inProgress ? 'Peak → now' : 'Peak'} value={
+                  <Row label={s.inProgress ? 'Start → latest' : 'Start → end'} value={
                     <span className="font-mono">
                       {fmtUSD(s.startPrice)} → {fmtUSD(s.endPrice)}
                     </span>
@@ -1060,7 +1058,8 @@ function OverlayTab() {
         <CardContent>
           {error ? (
             <div className="bg-red-500/10 border border-red-500/40 rounded p-3 text-sm text-red-300">
-              <AlertTriangle className="inline h-4 w-4 mr-1" /> Failed to load: {(error as Error).message}
+              <AlertTriangle className="inline h-4 w-4 mr-1" /> Chart data unavailable.{' '}
+              <button className="underline" onClick={() => refetch()}>Retry</button>
             </div>
           ) : isLoading || !data ? (
             <Skeleton className="h-[440px] w-full" />
@@ -1413,7 +1412,7 @@ function AssetOverlayTab() {
                   </div>
                   {s.inProgress && (
                     <Badge variant="outline" className="border-amber-500/50 text-amber-400 bg-amber-500/10 text-[10px] uppercase tracking-wider font-semibold">
-                      live · day {s.days}
+                    partial · day {s.days}
                     </Badge>
                   )}
                 </div>
@@ -1421,13 +1420,12 @@ function AssetOverlayTab() {
                 <div className="space-y-1.5 text-sm">
                   <Row label="Section" value={
                     <span className="font-mono text-xs">
-                      {fmtDate(s.fromDate)} → {s.inProgress ? <span className="text-amber-400">today</span> : fmtDate(s.toDate)}
+                  {fmtDate(s.fromDate)} → {fmtDate(s.points.at(-1)?.date ?? s.toDate)}
                     </span>
                   } />
                   <Row label="Duration" value={
                     <span className="font-mono">
                       {s.days}d
-                      {s.inProgress && <span className="text-amber-400 ml-1 text-xs">· live</span>}
                     </span>
                   } />
                   <Row label="Price change" value={
@@ -1436,7 +1434,7 @@ function AssetOverlayTab() {
                       {s.inProgress && <span className="text-amber-400 ml-1 text-xs font-normal">(so far)</span>}
                     </span>
                   } />
-                  <Row label={s.inProgress ? 'Start → now' : 'Start → end'} value={
+                  <Row label={s.inProgress ? 'Start → latest' : 'Start → end'} value={
                     <span className="font-mono text-xs">
                       {fmtUSD(s.startPrice)} → {fmtUSD(s.endPrice)}
                     </span>
@@ -1463,7 +1461,8 @@ function AssetOverlayTab() {
         <CardContent>
           {error ? (
             <div className="bg-red-500/10 border border-red-500/40 rounded p-3 text-sm text-red-300">
-              <AlertTriangle className="inline h-4 w-4 mr-1" /> Failed to load: {(error as Error).message}
+              <AlertTriangle className="inline h-4 w-4 mr-1" /> Chart data unavailable.{' '}
+              <button className="underline" onClick={() => refetch()}>Retry</button>
             </div>
           ) : isLoading || !data ? (
             <Skeleton className="h-[440px] w-full" />
@@ -1527,7 +1526,7 @@ function AssetOverlayTab() {
                     formatter={(value) => {
                       const asset = data.assets.find(s => s.symbol === value);
                       if (!asset) return value;
-                      return asset.inProgress ? `${asset.symbol} · live` : asset.symbol;
+                  return asset.inProgress ? `${asset.symbol} · partial` : asset.symbol;
                     }}
                   />
                   {data.assets.map(s => (

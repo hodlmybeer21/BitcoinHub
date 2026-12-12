@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
+import { describeDca, planAmount, validMonthly, type DCAResult } from '@/components/calculator/dca';
 import type { MPTDcaPlan } from "./PortfolioMPT";
 import { useSyncedStorage } from "@/lib/persistence/client";
 import { ShareChartButton } from "@/components/ShareChartButton";
@@ -68,25 +69,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-interface DCAResult {
-  totalInvested: number;
-  btcAccumulated: number;
-  currentValue: number;
-  totalReturn: number;
-  returnPercent: number;
-  satsAccumulated: number;
-  priceAtStart: number;
-  priceNow: number;
-  priceNowSource?: string;
-  pricesThrough?: string;
-  monthsInvested: number;
-  dataPoints: Array<{
-    date: string;
-    btcHeld: number;
-    usdValue: number;
-  }>;
-}
-
 const YEARS = Array.from({ length: 14 }, (_, i) => 2012 + i);
 
 const formatCurrency = (value: number) =>
@@ -122,7 +104,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
           {formatBTC(data.btcHeld)} BTC
         </p>
         <p className="text-sm text-foreground">
-          {formatCurrency(data.usdValue)}
+          At valuation price: {formatCurrency(data.usdValue)}
         </p>
       </div>
     );
@@ -131,7 +113,9 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 };
 
 export default function DCASimulator() {
-  const [monthlyAmount, setMonthlyAmount] = useState(50);
+  const [monthlyInput, setMonthlyInput] = useState('50');
+  const monthlyAmount = Number(monthlyInput);
+  const amountValid = validMonthly(monthlyAmount);
   const [startYear, setStartYear] = useState(2020);
   const [copied, setCopied] = useState(false);
   const [showSignup, setShowSignup] = useState(false);
@@ -143,21 +127,23 @@ export default function DCASimulator() {
     const plan = mptPlan ?? loadDcaPlanFromLocal();
     if (plan) {
       setMptPlanRaw(plan); // ensure server has it (backfill on first device)
-      const btcWeight = plan.weights?.BTC ?? 0;
-      if (btcWeight > 0) setMonthlyAmount(Math.max(10, Math.min(1000, Math.round(plan.monthly * btcWeight))));
-      if (plan.startYear) setStartYear(plan.startYear);
+      const amount = planAmount(plan.monthly, plan.weights?.BTC ?? 0);
+      if (amount !== null) setMonthlyInput(String(amount));
+      if (YEARS.includes(plan.startYear)) setStartYear(plan.startYear);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mptPlanLoaded]);
 
-  const { data, isLoading, error } = useQuery<DCAResult>({
+  const { data, isLoading, error, refetch } = useQuery<DCAResult & { summary: string }>({
+    enabled: amountValid,
     queryKey: ["/api/dca-simulator", monthlyAmount, startYear],
     queryFn: async () => {
       const res = await fetch(
         `/api/dca-simulator?monthly=${monthlyAmount}&startYear=${startYear}`
       );
       if (!res.ok) throw new Error("Failed to fetch DCA data");
-      return res.json();
+      const result: DCAResult = await res.json();
+      return { ...result, summary: describeDca(result, monthlyAmount) };
     },
   });
 
@@ -185,23 +171,21 @@ export default function DCASimulator() {
     }));
   }, [data]);
 
+  const shareText = data ? `Historical BTC DCA: $${monthlyAmount}/month. ${data.summary}
+` +
+    `${formatBTC(data.btcAccumulated)} BTC valued at ${formatCurrency(data.currentValue)}; ` +
+    `${formatCurrency(data.totalInvested)} invested before fees and taxes.
+bitcoinhub.goodbotai.tech/dca-simulator` : '';
+
   const handleCopyShare = async () => {
     if (!data) return;
-    const text = `If I'd invested $${monthlyAmount}/month in Bitcoin starting ${startYear}, I'd have ${formatBTC(data.btcAccumulated)} BTC worth ${formatCurrency(data.currentValue)} today. Start your journey at bitcoinhub.goodbotai.tech`;
+    const text = shareText;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback for older browsers
-      const textarea = document.createElement("textarea");
-      textarea.value = text;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textarea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      window.prompt('Clipboard unavailable. Copy these results manually:', text);
     }
   };
 
@@ -307,10 +291,11 @@ export default function DCASimulator() {
                 </Table>
 
                 <div className="text-[11px] text-muted-foreground bg-muted/30 border border-border/40 rounded p-2">
-                  Below: the BTC DCA chart runs at ${Math.round((mptPlan.weights?.BTC ?? 0) * mptPlan.monthly)}/mo
-                  (your MPT-recommended BTC allocation × total monthly) starting {mptPlan.startYear}.
-                  Non-BTC DCA is not backtested (no historical data for IBIT/FBTC/MSTR/COIN/MARA/RIOT);
-                  this table shows your forward monthly allocation plan at current prices.
+                  {planAmount(mptPlan.monthly, mptPlan.weights?.BTC ?? 0) === null
+                    ? 'BTC is absent or outside the simulator’s $10–$1,000 monthly range. No amount was imported.'
+                    : 'The BTC allocation is rounded to whole dollars for the simulator.'}
+                  {' '}The chart below is a separate historical example using the selected year and amount,
+                  not a projection for this plan’s duration. Other assets are not simulated. Table amounts are rounded.
                 </div>
               </CardContent>
             </Card>
@@ -336,23 +321,23 @@ export default function DCASimulator() {
                   <div className="flex items-center gap-4">
                     <Input
                       type="number"
-                      value={monthlyAmount}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value) || 10;
-                        setMonthlyAmount(Math.min(1000, Math.max(10, val)));
-                      }}
+                      aria-label="Monthly investment in US dollars"
+                      aria-invalid={!amountValid}
+                      value={monthlyInput}
+                      onChange={e => setMonthlyInput(e.target.value)}
                       className="text-2xl font-bold bg-background border-2 border-[#F7931A]/30 focus:border-[#F7931A] w-32"
                       min={10}
                       max={1000}
                     />
                     <span className="text-muted-foreground">/month</span>
                   </div>
+                  {!amountValid && <p role="alert">Enter a whole dollar amount from $10 to $1,000.</p>}
                   <Slider
-                    value={[monthlyAmount]}
-                    onValueChange={([val]) => setMonthlyAmount(val)}
+                    value={[amountValid ? monthlyAmount : 10]}
+                    onValueChange={([val]) => setMonthlyInput(String(val))}
                     min={10}
                     max={1000}
-                    step={10}
+                    step={1}
                     className="[&_[role=slider]]:bg-[#F7931A] [&_[role=slider]]:border-[#F7931A]"
                   />
                   <div className="flex justify-between text-xs text-muted-foreground">
@@ -375,13 +360,13 @@ export default function DCASimulator() {
                     value={String(startYear)}
                     onValueChange={(val) => setStartYear(parseInt(val))}
                   >
-                    <SelectTrigger className="bg-background border-2 border-[#F7931A]/30 focus:border-[#F7931A] w-full">
+                    <SelectTrigger aria-label="Starting year" className="bg-background border-2 border-[#F7931A]/30 focus:border-[#F7931A] w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       {YEARS.map((year) => (
                         <SelectItem key={year} value={String(year)}>
-                          {year} — ${monthlyAmount}/mo = ${monthlyAmount * 12}/yr
+                          {year}{amountValid && ` — $${monthlyAmount}/mo = $${monthlyAmount * 12}/yr`}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -390,7 +375,7 @@ export default function DCASimulator() {
               </Card>
 
               {/* Results Card */}
-              {isLoading ? (
+              {!amountValid ? null : isLoading ? (
                 <Card className="border-muted/30 bg-card/50 backdrop-blur">
                   <CardContent className="flex items-center justify-center py-12">
                     <Loader2 className="h-8 w-8 text-[#F7931A] animate-spin" />
@@ -407,26 +392,8 @@ export default function DCASimulator() {
                       </div>
                       <ShareChartButton
                         className="flex-shrink-0 mt-0.5"
-                        title="Share your DCA projection on X"
-                        text={(() => {
-                          // Same pre-existing bug shape as /risk (PR #6):
-                          // ShareChartButton text IIFE referenced an `inputs`
-                          // object that doesn't exist — the actual variables
-                          // are `monthlyAmount` (state) and `monthsInvested`
-                          // (from data). Wrapped in try/catch + static fallback
-                          // so a future typo here doesn't take down the whole
-                          // /dca-simulator page.
-                          try {
-                            const months = data?.monthsInvested ?? 0;
-                            return `My BTC DCA plan:\n` +
-                              `$${monthlyAmount}/month × ${months} months → ${formatBTC(data.btcAccumulated)} BTC\n` +
-                              `Current value: ${formatCurrency(data.currentValue)}\n` +
-                              `Total invested: ${formatCurrency(data.totalInvested)}\n\n` +
-                              `Build your own → bitcoinhub.goodbotai.tech/dca-simulator`;
-                          } catch {
-                            return `My BTC DCA plan — see it on BitcoinHub\n\nbitcoinhub.goodbotai.tech/dca-simulator`;
-                          }
-                        })()}
+                        title="Share historical DCA results on X"
+                        text={shareText}
                       />
                     </div>
                   </CardHeader>
@@ -442,6 +409,7 @@ export default function DCASimulator() {
                       </p>
                     </div>
 
+                    <p className="text-sm text-muted-foreground">{data.summary}</p>
                     {/* Stats Grid */}
                     <div className="grid grid-cols-2 gap-3">
                       <div className="bg-muted/30 rounded-lg p-3">
@@ -457,11 +425,8 @@ export default function DCASimulator() {
                         <p className="text-lg font-semibold">{formatCurrency(data.priceAtStart)}</p>
                       </div>
                       <div className="bg-muted/30 rounded-lg p-3">
-                        <p className="text-xs text-muted-foreground">BTC Now</p>
+                        <p className="text-xs text-muted-foreground">Valuation price</p>
                         <p className="text-lg font-semibold" data-testid="dca-price-now">{formatCurrency(data.priceNow)}</p>
-                        {data.priceNowSource && (
-                          <p className="text-[10px] text-muted-foreground mt-0.5">{data.priceNowSource}</p>
-                        )}
                       </div>
                     </div>
 
@@ -490,7 +455,7 @@ export default function DCASimulator() {
                     <div className="bg-muted/30 rounded-lg p-3 text-center">
                       <p className="text-xs text-muted-foreground mb-1">Satoshis Accumulated</p>
                       <p className="text-xl font-bold text-[#F7931A]">
-                        ₿ {formatSats(data.satsAccumulated)}
+                        {formatSats(data.satsAccumulated)} sats
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {formatBTC(data.btcAccumulated)} BTC × 100,000,000 sats
@@ -519,7 +484,8 @@ export default function DCASimulator() {
               ) : error ? (
                 <Card className="border-red-500/30 bg-red-500/10">
                   <CardContent className="py-8 text-center text-red-500">
-                    Failed to load DCA data. Please try again.
+                    <p role="alert">{error.message}</p>
+                    <Button variant="outline" onClick={() => refetch()}>Retry</Button>
                   </CardContent>
                 </Card>
               ) : null}
@@ -575,7 +541,8 @@ export default function DCASimulator() {
                           />
                           <Tooltip content={<CustomTooltip />} />
                           <Area
-                            type="monotone"
+                            dot={chartData.length === 1}
+                            type="linear"
                             dataKey="btcHeld"
                             stroke="#F7931A"
                             strokeWidth={2}
@@ -586,11 +553,13 @@ export default function DCASimulator() {
                     </div>
                   ) : (
                     <div className="h-[400px] flex items-center justify-center text-muted-foreground">
-                      Select a start year to see your accumulation chart
+                      {isLoading ? "Loading purchases…" : "Chart unavailable until a valid simulation loads."}
                     </div>
                   )}
                   <p className="text-xs text-muted-foreground text-center mt-4">
-                    Based on historical monthly average BTC prices. Your actual returns may vary.
+                    One purchase per available month at its average BTC price. Missing months are skipped.
+                    Yearly points show the last purchase each year. Return is cumulative, not annualized.
+                    Fees, spreads and taxes are excluded.
                   </p>
                 </CardContent>
               </Card>

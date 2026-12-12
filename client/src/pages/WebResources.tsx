@@ -54,7 +54,7 @@ const WebResources = () => {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold text-foreground mb-2">Web Resources</h1>
-            <p className="text-muted-foreground">Live data from essential Bitcoin analysis websites</p>
+            <p className="text-muted-foreground">Compare the figures here with the linked charts. Watch for differences in dates, markets and units.</p>
           </div>
           <Button onClick={handleRefreshAll} variant="outline" size="sm">
             <RefreshCw className="h-4 w-4 mr-2" />
@@ -64,7 +64,7 @@ const WebResources = () => {
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Bitcoin and M2 Growth Global */}
+        {/* Bitcoin and U.S. M2 */}
         <Card className="bg-card border-border dark:bg-card">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
@@ -73,17 +73,17 @@ const WebResources = () => {
                   <TrendingUp className="h-4 w-4 text-white" />
                 </div>
                 <CardTitle className="text-lg font-semibold text-foreground">
-                  Bitcoin and M2 Growth Global
+                  Bitcoin and U.S. M2
                 </CardTitle>
               </div>
               <Button 
                 variant="outline" 
                 size="sm" 
                 className="text-foreground border-border hover:bg-muted"
-                onClick={() => window.open('https://charts.bgeometrics.com/m2_global.html?utm_source=chatgpt.com', '_blank')}
+                onClick={() => window.open('https://charts.bgeometrics.com/m2_global.html', '_blank')}
               >
                 <ExternalLink className="h-3 w-3 mr-1" />
-                View Chart
+                Global chart
               </Button>
             </div>
           </CardHeader>
@@ -92,7 +92,7 @@ const WebResources = () => {
               <div className="flex items-center justify-between mb-3">
                 <h4 className="font-semibold text-foreground">M2 Money Supply vs BTC Price</h4>
                 <Badge variant="secondary" className="text-xs">
-                  {m2Loading ? 'Loading...' : 'Live'}
+                  {m2Loading ? 'Loading...' : 'Monthly M2'}
                 </Badge>
               </div>
               {m2Loading ? (
@@ -120,19 +120,19 @@ const WebResources = () => {
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Timeframe:</span>
-                    <span className="font-medium text-foreground">Nov 2013 - Apr 2025</span>
+                    <span className="text-muted-foreground">M2 observation:</span>
+                    <span className="font-medium text-foreground">{m2Data?.indicators?.m2?.asOf ?? '—'}</span>
                   </div>
                 </div>
               )}
             </div>
             <div className="text-xs text-center text-muted-foreground pt-2 border-t border-border">
-              Chart: BGEometrics.com • Figures: FRED M2SL, Deribit BTC index
+              <a className="underline" href="https://fred.stlouisfed.org/series/M2SL">FRED M2SL</a> measures U.S. money supply. The linked chart uses global M2. Compare BTC at the same month-end before drawing conclusions.
             </div>
           </CardContent>
         </Card>
 
-        {/* Binance BTC/USDT Liquidation Heatmap */}
+        {/* Binance BTC options and liquidations */}
         <Card className="bg-card border-border">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
@@ -141,7 +141,7 @@ const WebResources = () => {
                   <Activity className="h-4 w-4 text-white" />
                 </div>
                 <CardTitle className="text-lg font-semibold text-foreground">
-                  BTC/USDT Liquidation Heatmap
+                  BTC options and liquidations
                 </CardTitle>
               </div>
               <Button 
@@ -158,7 +158,7 @@ const WebResources = () => {
           <CardContent className="space-y-4">
             <div className="bg-muted/50 rounded-lg p-4 border border-border">
               <div className="flex items-center justify-between mb-3">
-                <h4 className="font-semibold text-foreground">Liquidation Analysis</h4>
+                <h4 className="font-semibold text-foreground">Deribit options trades</h4>
                 <Badge variant="secondary" className="text-xs">
                   {liquidationLoading ? 'Loading...' : liquidationData?.totalTrades ? `Last ${liquidationData.totalTrades} trades` : '—'}
                 </Badge>
@@ -176,13 +176,13 @@ const WebResources = () => {
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Recent options notional:</span>
+                    <span className="text-muted-foreground">Estimated trade value:</span>
                     <span className="font-medium text-foreground">
                       {typeof liquidationData?.totalNotionalUsd === 'number' ? usd0(liquidationData.totalNotionalUsd) : '—'}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Most active strike zone:</span>
+                    <span className="text-muted-foreground">Largest zone by value:</span>
                     <span className="font-medium text-foreground" data-testid="wr-busiest">
                       {busiest ? `${busiest.label} vs spot` : '—'}
                     </span>
@@ -191,7 +191,7 @@ const WebResources = () => {
               )}
             </div>
             <div className="text-xs text-center text-muted-foreground pt-2 border-t border-border">
-              Proxy from Deribit public options trades • Full heatmap on Coinglass
+              An option strike tells you where a contract can be exercised. It doesn’t tell you where a leveraged trader gets liquidated. CoinGlass estimates those levels separately.
             </div>
           </CardContent>
         </Card>
@@ -236,13 +236,7 @@ const WebResources = () => {
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">111DMA Position:</span>
                     <span className="font-medium text-foreground">
-                      {piCycleData?.crossStatus ?? '—'} 350DMA x 2
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Cycle Status:</span>
-                    <span className={`font-medium ${piCycleData?.cyclePhase === 'Bullish' ? 'text-green-500' : 'text-orange-500'}`}>
-                      {piCycleData?.cyclePhase ? `${piCycleData.cyclePhase} Phase` : '—'}
+                      {piCycleData?.crossStatus === 'Crossing' ? 'Within 0.5% of 2 × 350DMA' : piCycleData?.crossStatus ? `${piCycleData.crossStatus} 2 × 350DMA` : '—'}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -257,17 +251,11 @@ const WebResources = () => {
                       {typeof piCycleData?.price350DMAx2 === 'number' ? `$${piCycleData.price350DMAx2.toLocaleString()}` : '—'}
                     </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Last Cross:</span>
-                    <span className="font-medium text-foreground">
-                      {piCycleData?.lastCrossDate ?? '—'}
-                    </span>
-                  </div>
                 </div>
               )}
             </div>
             <div className="text-xs text-center text-muted-foreground pt-2 border-t border-border">
-              Bitcoin Magazine Pro • Historical cycle analysis since 2012
+              The 111-day average has to move from below to above twice the 350-day average to register an upward cross. Being above it today doesn’t date the crossing.
             </div>
           </CardContent>
         </Card>
@@ -300,7 +288,7 @@ const WebResources = () => {
               <div className="flex items-center justify-between mb-3">
                 <h4 className="font-semibold text-foreground">Market Sentiment</h4>
                 <Badge variant="secondary" className="text-xs">
-                  {fearGreedLoading ? 'Loading...' : 'Real-time'}
+                  {fearGreedLoading ? 'Loading...' : 'Daily'}
                 </Badge>
               </div>
               {fearGreedLoading ? (
@@ -347,7 +335,7 @@ const WebResources = () => {
               )}
             </div>
             <div className="text-xs text-center text-muted-foreground pt-2 border-t border-border">
-              Alternative.me • Real-time market sentiment analysis
+              Alternative.me includes price momentum in the index. A rally and a higher score can be two readings of the same move.
             </div>
           </CardContent>
         </Card>
@@ -406,7 +394,7 @@ const WebResources = () => {
                 </div>
                 <div className="pt-2">
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    The foundational document that introduced Bitcoin to the world. A revolutionary peer-to-peer electronic cash system that eliminates the need for trusted third parties.
+                    Start with §2. If I sign two payments spending the same coin, both signatures can be genuine. Sections 3–5 explain how the network settles the conflict.
                   </p>
                 </div>
               </div>
@@ -455,21 +443,21 @@ const WebResources = () => {
               ) : (
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Total Indicators:</span>
+                    <span className="text-muted-foreground">Thresholds reached:</span>
                     <span className="font-medium text-foreground">
-                      {bullMarketData?.totalIndicators || 30} Bull Market Signals
+                      {typeof bullMarketData?.totalHit === 'number' && bullMarketData?.totalIndicators > 0 ? `${bullMarketData.totalHit} of ${bullMarketData.totalIndicators}` : '—'}
                     </span>
                   </div>
                   <div className="pt-2">
                     <p className="text-xs text-muted-foreground leading-relaxed">
-                      Comprehensive analysis of {bullMarketData?.totalIndicators || 30}+ technical indicators to identify potential bull market peaks and optimal exit points based on historical patterns.
+                      Several moving averages can cross their thresholds in the same rally. Counting each as an independent vote can make a top look more certain than it is.
                     </p>
                   </div>
                 </div>
               )}
             </div>
             <div className="text-xs text-center text-muted-foreground pt-2 border-t border-border">
-              Powered by CoinGlass • Professional trading indicators
+              BitcoinHub calculations • Compare with the separate CoinGlass list
             </div>
           </CardContent>
         </Card>

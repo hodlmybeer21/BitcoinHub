@@ -7,12 +7,14 @@
 
 'use client';
 
+import { fetchBTCDaily, matchSignals, overlayRange, readToolData } from '@/components/workbench/data';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { ShareChartButton } from '@/components/ShareChartButton';
 import {
@@ -56,33 +58,13 @@ function fmtPct(v: number): string {
   return `${sign}${v.toFixed(2)}%`;
 }
 
-// Coinbase Exchange public candles — primary BTC-USD daily source (free, no
-// key, 2015+ history). Falls back to CoinGecko for short windows.
-async function fetchBTCDaily(start: string, end: string): Promise<SeriesPoint[]> {
-  // 1d candles via Coinbase Exchange API (most reliable for daily history)
-  const startSec = Math.floor(new Date(start).getTime() / 1000);
-  const endSec = Math.floor(new Date(end).getTime() / 1000) + 86400;
-  const url = `https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=86400&start=${startSec}&end=${endSec}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Coinbase ${res.status}`);
-  const arr: Array<[number, number, number, number, number, number]> = await res.json();
-  // Coinbase candles: [time, low, high, open, close, volume]; ascending sort
-  return arr
-    .map(([t, _l, _h, _o, close]) => ({
-      date: new Date(t * 1000).toISOString().split('T')[0],
-      value: close,
-    }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-}
-
 export default function WorkbenchOverlay() {
   const [, navigate] = useLocation();
   const [saved, setSaved] = useState<SavedIndicator[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [rangeStart, setRangeStart] = useState<string>(daysAgoISO(730));
   const [rangeEnd, setRangeEnd] = useState<string>(todayISO());
-  const [btcSeries, setBtcSeries] = useState<SeriesPoint[]>([]);
-  const [signalSeries, setSignalSeries] = useState<SeriesPoint[]>([]);
+  const [chartData, setChartData] = useState<ReturnType<typeof matchSignals>>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [evalMs, setEvalMs] = useState<number | null>(null);
@@ -112,6 +94,11 @@ export default function WorkbenchOverlay() {
     [saved, selectedId],
   );
 
+  useEffect(() => {
+    setChartData([]);
+    setError(null);
+  }, [selectedId, rangeStart, rangeEnd]);
+
   async function loadOverlay() {
     if (!selected) {
       setError('Pick a saved formula first.');
@@ -119,9 +106,10 @@ export default function WorkbenchOverlay() {
     }
     setLoading(true);
     setError(null);
-    setBtcSeries([]);
-    setSignalSeries([]);
+    setChartData([]);
+    setEvalSources([]);
     try {
+      overlayRange(rangeStart, rangeEnd);
       const [btc, evalRes] = await Promise.all([
         fetchBTCDaily(rangeStart, rangeEnd),
         fetch('/api/workbench/evaluate', {
@@ -131,10 +119,9 @@ export default function WorkbenchOverlay() {
             formula: selected.formula,
             range: { start: rangeStart, end: rangeEnd },
           }),
-        }).then(r => r.json() as Promise<EvalResult>),
+        }).then(r => readToolData<EvalResult>(r, 'series')),
       ]);
-      setBtcSeries(btc);
-      setSignalSeries(evalRes.series || []);
+      setChartData(matchSignals(btc, evalRes.series));
       setEvalMs(evalRes.evalMs ?? null);
       setEvalSources(evalRes.sources || []);
     } catch (e: any) {
@@ -144,41 +131,12 @@ export default function WorkbenchOverlay() {
     }
   }
 
-  // Combine BTC + signals into a single chart dataset
-  const chartData = useMemo(() => {
-    if (btcSeries.length === 0 && signalSeries.length === 0) return [];
-    // Index BTC by date for O(1) lookup
-    const btcByDate = new Map(btcSeries.map(p => [p.date, p.value]));
-    // Union of dates
-    const dateSet = new Set<string>();
-    btcSeries.forEach(p => dateSet.add(p.date));
-    signalSeries.forEach(p => dateSet.add(p.date));
-    const dates = Array.from(dateSet).sort();
-    return dates.map(d => {
-      const sig = signalSeries.find(s => s.date === d);
-      const sigVal = sig?.value ?? null;
-      return {
-        date: d,
-        price: btcByDate.get(d) ?? null,
-        // For scatter: only set the marker fields when the value is binary 0/1
-        signal: sigVal === 1 ? 1 : sigVal === 0 ? 0 : null,
-        // Marker Y coordinates: only set when signal is 1 (green) or 0 (red)
-        signalUp: sigVal === 1 ? btcByDate.get(d) ?? null : null,
-        signalDown: sigVal === 0 ? btcByDate.get(d) ?? null : null,
-      };
-    });
-  }, [btcSeries, signalSeries]);
-
-  // Stats from signal series
   const stats = useMemo(() => {
-    if (signalSeries.length === 0) return null;
-    let up = 0, down = 0;
-    for (const p of signalSeries) {
-      if (p.value === 1) up++;
-      else if (p.value === 0) down++;
-    }
-    return { up, down, total: signalSeries.length };
-  }, [signalSeries]);
+    if (!chartData.length) return null;
+    const up = chartData.filter(p => p.signalUp !== null).length;
+    const down = chartData.filter(p => p.signalDown !== null).length;
+    return { up, down, total: up + down };
+  }, [chartData]);
 
   // Lightweight annotation: downsample to ~500 points for chart performance
   const chartView = useMemo(() => {
@@ -200,12 +158,11 @@ export default function WorkbenchOverlay() {
             </Button>
             <div className="flex items-center gap-2 mb-1">
               <Activity className="h-6 w-6 text-orange-500" />
-              <h1 className="text-3xl font-bold">Live Indicator Overlay</h1>
+              <h1 className="text-3xl font-bold">Indicator Overlay</h1>
             </div>
             <p className="text-muted-foreground max-w-3xl">
-              Visualize any saved Workbench formula as green / red markers on the BTC
-              price chart. Green = signal in (formula evaluates to1), red = signal out
-              (evaluates to0). Pick a formula, set a date range, click Overlay.
+              Choose a saved formula and date range. Green marks 1 and red marks 0.
+              Counts include only exact matches on days with BTC prices. Today’s candle may be incomplete.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -255,7 +212,7 @@ export default function WorkbenchOverlay() {
                   <label className="text-xs text-muted-foreground">Formula</label>
                   <select
                     className="w-full bg-muted/30 border border-border/40 rounded px-2 py-1.5 text-sm mt-1"
-                    value={selectedId}
+                    disabled={loading} aria-label="Saved formula" value={selectedId}
                     onChange={(e) => {
                       setSelectedId(e.target.value);
                       const s = saved.find(x => x.id === e.target.value);
@@ -280,7 +237,7 @@ export default function WorkbenchOverlay() {
                   <input
                     type="date"
                     className="w-full bg-muted/30 border border-border/40 rounded px-2 py-1.5 text-sm mt-1"
-                    value={rangeStart}
+                    disabled={loading} aria-label="Start date" value={rangeStart}
                     onChange={(e) => setRangeStart(e.target.value)}
                   />
                 </div>
@@ -289,7 +246,7 @@ export default function WorkbenchOverlay() {
                   <input
                     type="date"
                     className="w-full bg-muted/30 border border-border/40 rounded px-2 py-1.5 text-sm mt-1"
-                    value={rangeEnd}
+                    disabled={loading} aria-label="End date" value={rangeEnd}
                     onChange={(e) => setRangeEnd(e.target.value)}
                   />
                 </div>
@@ -299,7 +256,7 @@ export default function WorkbenchOverlay() {
                   {loading ? 'Loading…' : 'Overlay'}
                 </Button>
                 {stats && (
-                  <div className="flex items-center gap-3 text-xs text-muted-foreground ml-auto">
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground ml-auto">
                     <Badge variant="outline" className="text-xs">
                       <span className="inline-block w-2 h-2 bg-green-500 rounded-full mr-1" />
                       {stats.up} in
@@ -323,7 +280,7 @@ export default function WorkbenchOverlay() {
         )}
 
         {/* Chart */}
-        {(btcSeries.length > 0 || loading) && (
+        {(chartData.length > 0 || loading) && (
           <Card>
             <CardHeader>
               <div className="flex items-start justify-between gap-2">
@@ -387,11 +344,11 @@ export default function WorkbenchOverlay() {
                   </ComposedChart>
                 </ResponsiveContainer>
               )}
-              <div className="flex items-center gap-4 text-[10px] mt-2 text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-4 text-[10px] mt-2 text-muted-foreground">
                 <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-[#fb923c] inline-block"></span> BTC-USD</span>
                 <span className="flex items-center gap-1"><span className="w-2 h-2 bg-green-500 rounded-full inline-block"></span> Signal in (formula =1)</span>
                 <span className="flex items-center gap-1"><span className="w-2 h-2 bg-red-500 rounded-full inline-block"></span> Signal out (formula =0)</span>
-                <span className="ml-auto">{chartData.length.toLocaleString()} daily points</span>
+                <span className="ml-auto">{chartView.length} of {chartData.length} price days shown · counts use all days</span>
               </div>
             </CardContent>
           </Card>
