@@ -9,25 +9,25 @@ const STORIES = [
     href: "https://tracker.goodbotai.tech",
     external: true,
     title: "Value Tracker",
-    body: "What a dollar buys over time: homes, groceries, gold and Bitcoin, from public price series.",
+    body: "Pick a year and compare groceries with gold or Bitcoin. How much of each could the same paycheck buy?",
   },
   {
     href: "https://tracker.goodbotai.tech/generations",
     external: true,
     title: "Generations",
-    body: "The same purchases priced in the years each generation started out.",
+    body: "Compare home prices across generations. Then ask what the mortgage payment would have been at the rates each buyer faced.",
   },
   {
     href: "/dca-simulator",
     external: false,
     title: "DCA simulator",
-    body: "A hypothetical backtest: what a fixed monthly Bitcoin purchase from a chosen start year would be worth now.",
+    body: "Keep the monthly buy fixed and move the start year. Compare the ending balance with what you put in. An earlier start means more deposits, too.",
   },
   {
     href: "/laws",
     external: false,
     title: "Through the Laws",
-    body: "Metcalfe, Lindy, Stock-to-Flow and five more, charted against live data, including where they break.",
+    body: "Does a busier network mean more people use Bitcoin? See how the answer changes when you count addresses instead of people.",
   },
 ];
 
@@ -37,7 +37,7 @@ export default function DataStories() {
       <header className="space-y-2">
         <h1 className="text-3xl sm:text-4xl font-bold text-foreground">Data stories</h1>
         <p className="text-muted-foreground max-w-2xl">
-          Bitcoin and the dollar, told in charts. Each one links to its data source. Educational, not financial advice.
+          Before comparing two lines, check what stayed fixed: the dollars, the goods or the time invested. Educational, not financial advice.
         </p>
       </header>
       <div className="grid sm:grid-cols-2 gap-4">

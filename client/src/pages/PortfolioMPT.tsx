@@ -1,6 +1,7 @@
 // BitcoinHub MPT — Modern Portfolio Theory for Crypto
 // /portfolio/mpt — main MPT page
 
+import { readToolData } from '@/components/workbench/data';
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
@@ -30,7 +31,8 @@ import {
 } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { formatCurrency, formatPercentage } from "@/lib/utils";
-import { useEffect } from "react";
+import { portfolioIssue, validPlan } from '@/components/calculator/dca';
+import { useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useSyncedStorage, writeServerValue } from "@/lib/persistence/client";
 import { ShareChartButton } from "@/components/ShareChartButton";
@@ -122,7 +124,7 @@ interface MPTResult {
 interface SavedPortfolio {
   id: string;
   name: string;
-  holdings: Holding[];
+  holdings: { symbol: string; quantity: number }[];
   cycleId: string;
   riskFreeRate: number;
   createdAt: string;
@@ -365,7 +367,7 @@ export default function PortfolioMPT() {
   }>({ open: false, monthly: 500, durationMonths: 48, useMinVol: false });
   const [, navigate] = useLocation();
 
-  useEffect(() => { /* useSyncedStorage handles hydration; backfill push is automatic on first sync */ }, []);
+  const issue = portfolioIssue(holdings, riskFreeRate);
 
   // Stress test mutation (MPT Phase 2 B2)
   const stressMutation = useMutation<
@@ -383,7 +385,7 @@ export default function PortfolioMPT() {
   // Fetch config (cycles + universe)
   const configQuery = useQuery<MPTConfig>({
     queryKey: ['/api/mpt/cycles'],
-    queryFn: () => fetch('/api/mpt/cycles').then(r => r.json()),
+    queryFn: () => fetch('/api/mpt/cycles').then(r => readToolData<MPTConfig>(r, 'cycles', 'universe')),
     staleTime: 24 * 60 * 60 * 1000,
   });
 
@@ -401,10 +403,19 @@ export default function PortfolioMPT() {
     },
   });
 
-  // Auto-run on first load
-  if (!computeMutation.data && !computeMutation.isPending && !computeMutation.error && configQuery.data) {
-    queueMicrotask(() => computeMutation.mutate());
-  }
+  // Edits invalidate the prior run, including pending responses for older inputs.
+  const started = useRef(false);
+  useEffect(() => {
+    computeMutation.reset();
+    stressMutation.reset();
+  }, [holdings, cycleId, riskFreeRate]);
+
+  useEffect(() => {
+    if (!started.current && configQuery.data && !issue && holdings.length >= 2) {
+      started.current = true;
+      computeMutation.mutate();
+    }
+  }, [configQuery.data, issue, holdings]);
 
   const result = computeMutation.data;
   const config = configQuery.data;
@@ -435,7 +446,6 @@ export default function PortfolioMPT() {
     };
     const next = [...saved, item].slice(-50); // cap at 50
     setSaved(next);
-    persistSavedPortfolios(next);
     setSaveDialog({ open: false, name: '' });
   }
 
@@ -448,13 +458,13 @@ export default function PortfolioMPT() {
   function deletePortfolio(id: string) {
     const next = saved.filter(s => s.id !== id);
     setSaved(next);
-    persistSavedPortfolios(next);
   }
 
   // --- Migrate to DCA (MPT Phase 2 B3) ---
 
+  const planValid = validPlan(migrateDialog.monthly, migrateDialog.durationMonths);
   function migrateToDCA() {
-    if (!result) return;
+    if (!result || !planValid) return;
     const valid = holdings.filter(h => h.symbol && h.quantity > 0);
     if (valid.length < 2) return;
     const opt = migrateDialog.useMinVol ? result.minVol : result.maxSharpe;
@@ -546,6 +556,12 @@ export default function PortfolioMPT() {
           </Card>
         )}
 
+        {configQuery.isError && (
+          <div role="alert" className="flex flex-wrap items-center gap-3">
+            Could not load cycles and assets.
+            <Button variant="outline" onClick={() => configQuery.refetch()}>Retry</Button>
+          </div>
+        )}
         {/* Input panel */}
         <Card>
           <CardHeader>
@@ -554,7 +570,7 @@ export default function PortfolioMPT() {
               Portfolio
             </CardTitle>
             <CardDescription>
-              Pick a 4-year cycle window. Add your holdings. Compute.
+              Choose a cycle and enter units held, not dollar values. Compute estimates from historical prices, not forecasts.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -581,7 +597,7 @@ export default function PortfolioMPT() {
                 <div className="flex items-center gap-2">
                   <Input
                     type="number" step="0.001" min="0" max="0.20"
-                    value={riskFreeRate}
+                    aria-label="Annual risk-free rate as a decimal" value={riskFreeRate}
                     onChange={e => setRiskFreeRate(parseFloat(e.target.value) || 0)}
                     className="w-24"
                   />
@@ -589,7 +605,7 @@ export default function PortfolioMPT() {
                 </div>
               </div>
 
-              <Button onClick={() => computeMutation.mutate()} disabled={computeMutation.isPending}>
+              <Button onClick={() => computeMutation.mutate()} disabled={!config || !!issue || holdings.length < 2 || computeMutation.isPending}>
                 {computeMutation.isPending ? (
                   <><RefreshCw className="h-4 w-4 mr-2 animate-spin" /> Computing…</>
                 ) : (
@@ -599,7 +615,7 @@ export default function PortfolioMPT() {
 
               <Button
                 variant="outline"
-                disabled={holdings.filter(h => h.symbol && h.quantity > 0).length < 2}
+                disabled={!!issue || holdings.length < 2}
                 onClick={() => setSaveDialog({ open: true, name: '' })}
               >
                 <Save className="h-4 w-4 mr-2" /> Save Portfolio
@@ -607,7 +623,7 @@ export default function PortfolioMPT() {
 
               <Button
                 variant="outline"
-                disabled={holdings.filter(h => h.symbol && h.quantity > 0).length < 1}
+                disabled={!config || !!issue || stressMutation.isPending}
                 onClick={() => stressMutation.mutate()}
               >
                 {stressMutation.isPending ? (
@@ -618,6 +634,8 @@ export default function PortfolioMPT() {
               </Button>
             </div>
 
+            {issue ? <p role="alert" className="text-sm text-amber-500">{issue}</p> :
+              holdings.length < 2 && <p className="text-sm">Add a second asset to compute allocations.</p>}
             {/* Holdings table */}
             <Table>
               <TableHeader>
@@ -648,6 +666,7 @@ export default function PortfolioMPT() {
                     <TableCell>
                       <Input
                         type="number" step="0.0001" min="0"
+                        aria-label={`Quantity for ${h.symbol || `row ${i + 1}`}`}
                         value={h.quantity || ''}
                         onChange={e => updateHolding(i, { quantity: parseFloat(e.target.value) || 0 })}
                         className="w-32 font-mono"
@@ -655,7 +674,7 @@ export default function PortfolioMPT() {
                       />
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button variant="ghost" size="sm" onClick={() => removeHolding(i)}>
+                      <Button variant="ghost" size="sm" aria-label={`Remove row ${i + 1}`} onClick={() => removeHolding(i)}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </TableCell>
@@ -1036,8 +1055,8 @@ export default function PortfolioMPT() {
             <div className="bg-card border border-border rounded-lg p-6 max-w-md w-full mx-4" onClick={e => e.stopPropagation()}>
               <div className="text-lg font-bold mb-1">Migrate to DCA Simulator</div>
               <div className="text-xs text-muted-foreground mb-4">
-                Hand your MPT-recommended weights to the DCA simulator. Pre-fills the BTC
-                portion with monthly DCA and shows a multi-asset allocation table.
+                Review a forward allocation, not a forecast. Only BTC is backtested, separately,
+                if its rounded monthly amount is $10–$1,000. Historical returns may not repeat.
               </div>
 
               <div className="space-y-3">
@@ -1048,9 +1067,9 @@ export default function PortfolioMPT() {
                       type="number"
                       min={10}
                       max={10000}
-                      step={10}
-                      value={migrateDialog.monthly}
-                      onChange={e => setMigrateDialog(d => ({ ...d, monthly: parseInt(e.target.value) || 10 }))}
+                      step={1}
+                      aria-label="Monthly plan in dollars" value={migrateDialog.monthly || ""}
+                      onChange={e => setMigrateDialog(d => ({ ...d, monthly: Number(e.target.value) }))}
                       className="font-mono w-32"
                       autoFocus
                     />
@@ -1066,8 +1085,8 @@ export default function PortfolioMPT() {
                       min={1}
                       max={120}
                       step={1}
-                      value={migrateDialog.durationMonths}
-                      onChange={e => setMigrateDialog(d => ({ ...d, durationMonths: parseInt(e.target.value) || 1 }))}
+                      aria-label="Duration in months" value={migrateDialog.durationMonths || ""}
+                      onChange={e => setMigrateDialog(d => ({ ...d, durationMonths: Number(e.target.value) }))}
                       className="font-mono w-24"
                     />
                     <span className="text-sm text-muted-foreground">months ({(migrateDialog.durationMonths / 12).toFixed(1)} yr)</span>
@@ -1106,7 +1125,8 @@ export default function PortfolioMPT() {
 
               <div className="flex justify-end gap-2 mt-5">
                 <Button variant="outline" onClick={() => setMigrateDialog(d => ({ ...d, open: false }))}>Cancel</Button>
-                <Button onClick={migrateToDCA} disabled={!result}>
+                {!planValid && <p role="alert" className="text-sm">Enter $10–$10,000 and 1–120 months, both whole numbers.</p>}
+                <Button onClick={migrateToDCA} disabled={!result || !planValid}>
                   <ArrowRight className="h-4 w-4 mr-2" />
                   Open in DCA Simulator
                 </Button>

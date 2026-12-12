@@ -1,41 +1,11 @@
-'use client';
-
-/**
- * CycleNow — the hero "where are we in the Bitcoin cycle" widget.
- *
- * Designed to be the first thing a visitor sees on the homepage (and to
- * be the daily-compounding artifact the auto-post cron ships to
- * @HodlMyBeer21). Three pieces of data, one glance:
- *
- *   1. Day X of the 4-year halving cycle (with progress bar)
- *   2. Current risk band (extreme_fear → extreme_greed) with score
- *   3. BTC price change since the 2024 halving
- *
- * Sources:
- *   /api/risk/indicator?symbol=BTC&days=3650  → score + band
- *   /api/cycle/position  → live BTC price (Yahoo daily close, 5-min cache),
- *                          days since halving 4, % change since halving
- *   Fallback: Coinbase public spot (keyless) if /api/cycle/position fails.
- *   If both fail, the card says the live price is unavailable instead of
- *   showing an old number.
- *
- * NOTE: this used to read /api/cycle/overlay?from=halving&to=top, which is
- * the halving→cycle-TOP leg (ends 2025-10-06 at $124,752.53). That is a
- * historical segment, so the card was frozen at the ATH while labeled LIVE.
- *
- * Per Tyler's review (2026-09-17): this widget is the answer to
- * "where are we in the Bitcoin cycle?" — the one question every Bitcoin
- * holder asks that nobody answers well. Make it shareable, make it
- * beautiful, make it daily.
- */
-
+import { fresh, validRisk } from '@/lib/reader';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { Activity, ArrowRight, Share2 } from 'lucide-react';
 import { Link } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+
 
 const BAND_COLORS: Record<string, { bg: string; text: string; border: string; dot: string }> = {
   extreme_fear:    { bg: 'bg-red-500/15',     text: 'text-red-400',     border: 'border-red-500/40',     dot: 'bg-red-500' },
@@ -72,16 +42,16 @@ function daysSinceHalving(nowMs: number = Date.now()): number {
 async function fetchLivePrice(): Promise<LivePrice> {
   // Primary: our own /api/cycle/position (Yahoo daily close, cached 5 min).
   try {
-    const r = await fetch('/api/cycle/position');
+    const r = await fetch('/api/cycle/position', {signal: AbortSignal.timeout(9000)});
     if (r.ok) {
       const d = await r.json();
       const price = Number(d?.currentPrice);
-      if (Number.isFinite(price) && price > 0) {
+      if (Number.isFinite(price) && price > 0 && fresh(d.asOf)) {
         return {
           price,
-          changePct: Number(d.priceSinceHalvingPct ?? ((price - HALVING4_PRICE) / HALVING4_PRICE) * 100),
-          day: Number(d.daysSinceHalving4 ?? daysSinceHalving()),
-          asOf: String(d.asOf ?? new Date().toISOString().slice(0, 10)),
+          changePct: ((price - HALVING4_PRICE) / HALVING4_PRICE) * 100,
+          day: daysSinceHalving(),
+          asOf: d.asOf.slice(0,10),
           source: 'yahoo',
         };
       }
@@ -90,7 +60,7 @@ async function fetchLivePrice(): Promise<LivePrice> {
     /* fall through to Coinbase */
   }
   // Fallback: Coinbase public spot price (no key, CORS-enabled).
-  const r = await fetch('https://api.coinbase.com/v2/prices/BTC-USD/spot');
+  const r = await fetch('https://api.coinbase.com/v2/prices/BTC-USD/spot', {signal: AbortSignal.timeout(9000)});
   if (!r.ok) throw new Error(`coinbase spot: ${r.status}`);
   const d = await r.json();
   const price = Number(d?.data?.amount);
@@ -110,7 +80,7 @@ export function CycleNow() {
   const { data: risk, isLoading: riskLoading } = useQuery({
     queryKey: ['/api/risk/indicator', 'BTC', 3650],
     queryFn: async () => {
-      const r = await fetch('/api/risk/indicator?symbol=BTC&days=3650');
+      const r = await fetch('/api/risk/indicator?symbol=BTC&days=3650', {signal: AbortSignal.timeout(9000)});
       if (!r.ok) throw new Error(`risk/indicator: ${r.status}`);
       return r.json();
     },
@@ -126,23 +96,10 @@ export function CycleNow() {
     retry: 1,
   });
 
-  if (riskLoading || !risk) {
-    return (
-      <Card className="border-[#F7931A]/30 bg-gradient-to-br from-[#F7931A]/5 to-transparent">
-        <CardContent className="pt-6 pb-6">
-          <Skeleton className="h-28 w-full" />
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const score = Number(risk.risk ?? 0);
-  // /api/risk/indicator returns band as { band: 'neutral', label: 'Neutral', color, min, max }.
-  // Unwrap to the enum string for label/color lookup; fall back to 'neutral' defensively.
-  const band: string =
-    typeof risk.band === 'string'
-      ? risk.band
-      : (risk.band?.band ?? 'neutral');
+  const candidate = typeof risk?.band === 'string' ? risk.band : risk?.band?.band;
+  const available = validRisk(risk?.risk) && fresh(risk?.asOf) && Object.prototype.hasOwnProperty.call(BAND_LABELS,candidate);
+  const band: string = available ? candidate : '';
+  const score = available ? Number(risk.risk) : null;
   const day: number = live?.day ?? daysSinceHalving();
   const cycleProgress = Math.min(100, Math.max(0, Math.round((day / 1460) * 100)));
   const hasPrice = live != null && Number.isFinite(live.price);
@@ -150,7 +107,7 @@ export function CycleNow() {
   const endPrice: number = hasPrice ? live!.price : 0;
 
   const colors = BAND_COLORS[band] || FALLBACK_COLORS;
-  const bandLabel = BAND_LABELS[band] || band;
+  const bandLabel = BAND_LABELS[band] || (riskLoading ? 'Loading…' : 'Unavailable');
 
   // Share intent — pre-fills an X post with the cycle status + link
   const shareText = encodeURIComponent(
@@ -176,16 +133,13 @@ export function CycleNow() {
                 <span className="text-xs uppercase tracking-widest text-muted-foreground font-semibold">
                   Cycle Now
                 </span>
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  LIVE
-                </span>
+
               </div>
               <h2 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight">
-                Day {day} of the Bitcoin cycle
+                Day {day} since the halving
               </h2>
               <p className="text-sm text-muted-foreground mt-1">
-                Cycle 4 · started at the April 2024 halving
+                Block 840,000 · April 20, 2024 UTC
               </p>
             </div>
           </div>
@@ -194,7 +148,7 @@ export function CycleNow() {
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs text-muted-foreground font-mono">
               <span>Apr 2024</span>
-              <span className="text-[#F7931A] font-semibold">{cycleProgress}% through</span>
+              <span className="text-[#F7931A] font-semibold">{cycleProgress}% of estimate</span>
               <span>~Apr 2028</span>
             </div>
             <div className="h-2 bg-muted/30 rounded-full overflow-hidden relative">
@@ -216,14 +170,14 @@ export function CycleNow() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className={`${colors.bg} ${colors.border} border rounded-lg p-3 sm:col-span-1`}>
               <div className="text-xs uppercase tracking-wider text-muted-foreground mb-1">
-                Risk band
+                Model risk band
               </div>
               <div className={`text-xl font-bold ${colors.text} flex items-center gap-2`}>
                 <span className={`w-2 h-2 rounded-full ${colors.dot}`} />
                 {bandLabel}
               </div>
               <div className="text-xs text-muted-foreground mt-1 font-mono">
-                score {score.toFixed(2)} / 1.00
+                {score !== null ? `${score.toFixed(2)} / 1 · ${risk.asOf.slice(0,10)}` : riskLoading ? 'Checking model' : 'No recent reading'}
               </div>
             </div>
             <div className="bg-muted/20 border border-border/40 rounded-lg p-3 sm:col-span-2">
@@ -239,11 +193,11 @@ export function CycleNow() {
                 </div>
               ) : (
                 <div className="text-sm font-semibold text-amber-400">
-                  {liveError ? 'Live price unavailable right now' : 'Loading live price…'}
+                  {liveError ? 'Price unavailable' : 'Loading price…'}
                 </div>
               )}
               <div className="text-xs text-muted-foreground mt-1">
-                {day} days into the 1,460-day cycle
+                Four-year estimate only. The next halving depends on blocks, not the calendar.
                 {hasPrice && (
                   <> · vs ${HALVING4_PRICE.toLocaleString()} at halving · {live!.source === 'yahoo' ? 'Yahoo daily close' : 'Coinbase spot'} as of {live!.asOf}</>
                 )}
@@ -251,6 +205,10 @@ export function CycleNow() {
             </div>
           </div>
 
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            A low score can persist through a selloff. It measures market conditions, not the odds of losing money.{' '}
+            <Link href="/risk" className="underline text-primary">How the model works</Link>
+          </p>
           {/* CTAs */}
           <div className="flex items-center gap-3 pt-1 flex-wrap">
             <Button asChild size="sm" className="bg-[#F7931A] hover:bg-[#E67500] text-black font-semibold">

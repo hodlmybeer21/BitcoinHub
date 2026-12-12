@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Switch, Route } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -6,44 +7,51 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Layout from "@/components/Layout";
 import Home from "@/pages/Home";
-import Dashboard from "@/pages/Dashboard";
-import TradingCockpit from "@/components/TradingCockpit";
-import Learn from "@/pages/Learn";
+const Dashboard = lazy(() => import("@/pages/Dashboard"));
+const TradingCockpit = lazy(() => import("@/components/TradingCockpit"));
+const Learn = lazy(() => import("@/pages/Learn"));
 import { Redirect } from "wouter";
-import WebResources from "@/pages/WebResources";
-import Legislation from "@/pages/Legislation";
-import DataStories from "@/pages/DataStories";
-import DCASimulator from "@/pages/DCASimulator";
-import Cycle from "@/pages/Cycle";
-import CycleCompare from "@/pages/CycleCompare";
-import Newsletter from "@/pages/Newsletter";
-import Privacy from "@/pages/Privacy";
-import Terms from "@/pages/Terms";
-import Login from "@/pages/Login";
-import Register from "@/pages/Register";
-import PortfolioPaused from "@/pages/PortfolioPaused";
-import PortfolioMPT from "@/pages/PortfolioMPT";
-import Workbench from "@/pages/Workbench";
-import WorkbenchTemplates from "@/pages/WorkbenchTemplates";
-import WorkbenchGallery from "@/pages/WorkbenchGallery";
-import WorkbenchBacktests from "@/pages/WorkbenchBacktests";
-import WorkbenchBacktestDetail from "@/pages/WorkbenchBacktestDetail";
-import WorkbenchOverlay from "@/pages/WorkbenchOverlay";
-import About from "@/pages/About";
-import Thesis from "@/pages/Thesis";
-import Sources from "@/pages/Sources";
-import RiskMetric from "@/pages/RiskMetric";
-import Macro from "@/pages/Macro";
-import Laws from "@/pages/Laws";
-import NotFound from "@/pages/not-found";
+const WebResources = lazy(() => import("@/pages/WebResources"));
+const Legislation = lazy(() => import("@/pages/Legislation"));
+const DataStories = lazy(() => import("@/pages/DataStories"));
+const DCASimulator = lazy(() => import("@/pages/DCASimulator"));
+const Cycle = lazy(() => import("@/pages/Cycle"));
+const CycleCompare = lazy(() => import("@/pages/CycleCompare"));
+const Newsletter = lazy(() => import("@/pages/Newsletter"));
+const Privacy = lazy(() => import("@/pages/Privacy"));
+const Terms = lazy(() => import("@/pages/Terms"));
+const PortfolioPaused = lazy(() => import("@/pages/PortfolioPaused"));
+const PortfolioMPT = lazy(() => import("@/pages/PortfolioMPT"));
+const Workbench = lazy(() => import("@/pages/Workbench"));
+const WorkbenchTemplates = lazy(() => import("@/pages/WorkbenchTemplates"));
+const WorkbenchGallery = lazy(() => import("@/pages/WorkbenchGallery"));
+const WorkbenchBacktests = lazy(() => import("@/pages/WorkbenchBacktests"));
+const WorkbenchBacktestDetail = lazy(() => import("@/pages/WorkbenchBacktestDetail"));
+const WorkbenchOverlay = lazy(() => import("@/pages/WorkbenchOverlay"));
+const About = lazy(() => import("@/pages/About"));
+const Thesis = lazy(() => import("@/pages/Thesis"));
+const Sources = lazy(() => import("@/pages/Sources"));
+const RiskMetric = lazy(() => import("@/pages/RiskMetric"));
+const Macro = lazy(() => import("@/pages/Macro"));
+const Laws = lazy(() => import("@/pages/Laws"));
+const NotFound = lazy(() => import("@/pages/not-found"));
 import { AuthProvider } from "@/contexts/AuthContext";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import RouteMeta from "@/components/RouteMeta";
+
+function AccountNotice() {
+  return <section className="mx-auto my-16 max-w-lg space-y-4 px-4">
+    <h1 className="font-bold text-3xl">No sign-in needed</h1>
+    <p>BitcoinHub doesn’t use passwords. Open your saved work in the same browser and on the same device you used to create it.</p>
+    <a href="/workbench" className="underline text-primary">Open Workbench</a> · <a className="underline text-primary" href="/privacy">How saving works</a>
+  </section>;
+}
 
 function Router() {
   return (
     <Layout>
       <RouteMeta />
+      <Suspense fallback={<p role="status" className="p-8">Loading page…</p>}>
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/learn" component={Learn} />
@@ -69,8 +77,8 @@ function Router() {
         <Route path="/newsletter" component={Newsletter} />
         <Route path="/privacy" component={Privacy} />
         <Route path="/terms" component={Terms} />
-        <Route path="/login" component={Login} />
-        <Route path="/register" component={Register} />
+        <Route path="/login" component={AccountNotice} />
+        <Route path="/register" component={AccountNotice} />
         <Route path="/portfolio" component={PortfolioPaused} />
         <Route path="/portfolio/mpt" component={PortfolioMPT} />
         <Route path="/workbench">
@@ -93,20 +101,10 @@ function Router() {
         </Route>
         <Route path="/macro" component={Macro} />
         <Route path="/laws" component={Laws} />
-        <Route path="/forgot-password" component={() => (
-          <div className="min-h-[60vh] flex items-center justify-center px-4">
-            <div className="max-w-md w-full text-center space-y-3">
-              <h1 className="text-3xl font-bold">Forgot password</h1>
-              <p className="text-muted-foreground">
-                BitcoinHub doesn't have accounts, so there's no password to reset. Everything on the site
-                works without signing in.
-              </p>
-              <a href="/" className="inline-block mt-4 text-primary underline">Back to home</a>
-            </div>
-          </div>
-        )} />
+        <Route path="/forgot-password" component={AccountNotice} />
         <Route component={NotFound} />
       </Switch>
+      </Suspense>
     </Layout>
   );
 }

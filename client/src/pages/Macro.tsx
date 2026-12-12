@@ -1,15 +1,8 @@
 // BitcoinHub — /macro
-// Macro Indicators dashboard. Phase 6b (2026-08-19).
-//
-// Reads /api/fred/series (list) + /api/fred/data (per-series time series)
-// and renders a category-filtered grid of cards. Each card has:
-//   - Title + category badge
-//   - Current value (large)
-//   - 1y sparkline (Recharts AreaChart)
-//   - 1y change indicator (▲/▼ + %)
+// Five-year FRED cards: compare full observations before sampling the sparkline.
 
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useIsFetching } from "@tanstack/react-query";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/components/ui/card";
@@ -80,11 +73,19 @@ function useMacroSeries() {
   });
 }
 
-function useMacroData(seriesId: string, days: number = 1825) {
+function useMacroData(series: FredSeriesDef) {
+  // FRED accepts start/end, not days. Allow a warm-up year for CPI transforms.
+  const end = new Date();
+  const start = new Date(end);
+  start.setUTCFullYear(end.getUTCFullYear() - (series.transform === 'yoy' ? 6 : 5));
+  const params = new URLSearchParams({
+    series_id: series.id, start: start.toISOString().slice(0, 10),
+    end: end.toISOString().slice(0, 10), maxPoints: '2300',
+  });
   return useQuery<FredDataPayload>({
-    queryKey: ['/api/fred/data', seriesId, days],
+    queryKey: ['/api/fred/data', params.toString()],
     queryFn: async () => {
-      const res = await fetch(`/api/fred/data?series_id=${seriesId}&days=${days}&maxPoints=120`);
+      const res = await fetch(`/api/fred/data?${params}`);
       if (!res.ok) {
         const err = await res.text();
         throw new Error(`${res.status}: ${err}`);
@@ -119,27 +120,42 @@ function formatValue(value: number, unit: string): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 
-function MacroCard({ series }: { series: FredSeriesDef }) {
-  const q = useMacroData(series.id, 1825);
-  const pts = q.data?.points ?? [];
+// Match the FRED series IDs rather than the legacy catalog captions.
+const corrections: Record<string, Partial<FredSeriesDef>> = {
+  WTREGEN: { name: 'Treasury General Account', description: 'Weekly average of Treasury deposits at the Federal Reserve.' },
+  T5YIE: { name: '5-Year Breakeven Inflation Rate', description: 'Market-implied inflation over the next five years.' },
+  TB3MS: { frequency: 'monthly', description: 'Three-month Treasury bill secondary market rate, discount basis.' },
+  M1SL: { frequency: 'monthly', description: 'U.S. M1 money supply, seasonally adjusted.' },
+  M2SL: { description: 'U.S. M2 money supply, seasonally adjusted. This is not a measure of global liquidity.' },
+  ICSA: { unit: 'claims', description: 'New unemployment insurance claims for the week ending on the date shown.' },
+  T10Y2Y: { description: '10-year minus 2-year yield. A negative spread means the shorter maturity yields more.' },
+  T10Y3M: { description: '10-year minus 3-month yield. Inversion alone does not date a recession.' },
+  UNRATE: { description: 'Unemployed people as a share of the civilian labor force.' },
+};
+
+function MacroCard({ series: definition }: { series: FredSeriesDef }) {
+  const series = { ...definition, ...corrections[definition.id] };
+  const q = useMacroData(series);
+  const pts = useMemo(() => (q.data?.points ?? []).filter(p =>
+    Number.isFinite(p.value) && Number.isFinite(Date.parse(p.date))), [q.data]);
   const last = pts[pts.length - 1];
-  // 1y change: find a point ~365 days earlier
   const yearAgo = useMemo(() => {
-    if (!last || pts.length === 0) return null;
-    const target = new Date(last.date).getTime() - 365 * 86400 * 1000;
-    let best = pts[0];
-    let bestDelta = Math.abs(new Date(best.date).getTime() - target);
+    if (!last) return null;
+    const target = new Date(last.date);
+    target.setUTCFullYear(target.getUTCFullYear() - 1);
+    let best: FredPoint | null = null;
+    let distance = 8 * 86400000;
     for (const p of pts) {
-      const d = Math.abs(new Date(p.date).getTime() - target);
-      if (d < bestDelta) { best = p; bestDelta = d; }
+      const delta = Math.abs(Date.parse(p.date) - target.getTime());
+      if (delta < distance) { best = p; distance = delta; }
     }
     return best;
   }, [pts, last]);
-
-  const changePct = useMemo(() => {
-    if (!last || !yearAgo || !yearAgo.value) return null;
-    return ((last.value - yearAgo.value) / Math.abs(yearAgo.value)) * 100;
-  }, [last, yearAgo]);
+  const suffix = series.unit === '%' ? ' pp' : series.unit === 'index' ? ' pts' : '%';
+  const change = !yearAgo ? null : suffix !== '%' ? last.value - yearAgo.value
+    : yearAgo.value > 0 ? (last.value / yearAgo.value - 1) * 100 : null;
+  const comparison = change === null ? '' : `${change > 0 ? '+' : ''}${change.toFixed(2)}${suffix} YoY`;
+  const spark = pts.filter((_, i) => i % Math.ceil(pts.length / 120) === 0 || i === pts.length - 1);
 
   const color = CATEGORY_COLORS[series.category];
 
@@ -148,7 +164,7 @@ function MacroCard({ series }: { series: FredSeriesDef }) {
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <CardDescription className="text-xs">{series.id}</CardDescription>
+            <CardDescription><a className="hover:underline" href={`https://fred.stlouisfed.org/series/${series.id}`}>{series.id} ↗</a></CardDescription>
             <CardTitle className="text-lg">{series.name}</CardTitle>
           </div>
           <div className="flex items-center gap-2">
@@ -158,16 +174,10 @@ function MacroCard({ series }: { series: FredSeriesDef }) {
             >
               {CATEGORY_LABELS[series.category]}
             </Badge>
-            <ShareChartButton
-              className="flex-shrink-0"
-              title={`Share ${series.name} on X`}
-              text={
-                `BTC macro: ${series.name}\n` +
-                `Latest: ${formatValue(last?.value, series.unit)}` +
-                (changePct !== null ? ` (${changePct >= 0 ? '+' : ''}${changePct.toFixed(2)}% YoY)\n` : '\n') +
-                `\nLive FRED data → bitcoinhub.goodbotai.tech/macro`
-              }
-            />
+              {last && !q.error && (
+                <ShareChartButton className="flex-shrink-0" title={`Share ${series.name} on X`}
+                  text={`${series.name} (${last.date}): ${formatValue(last.value, series.unit)} ${comparison}\nFRED → bitcoinhub.goodbotai.tech/macro`} />
+              )}
           </div>
         </div>
       </CardHeader>
@@ -177,21 +187,18 @@ function MacroCard({ series }: { series: FredSeriesDef }) {
         ) : q.error ? (
           <div className="text-xs text-muted-foreground flex items-center gap-1 mb-3">
             <AlertTriangle className="w-3 h-3 text-yellow-500" />
-            {String((q.error as Error).message).slice(0, 80)}
+            Series unavailable. <button className="underline" onClick={() => q.refetch()}>Retry</button>
           </div>
-        ) : (
+        ) : !last ? <p>No observations in this period.</p> : (
           <>
             <div className="flex items-baseline gap-3 mb-2">
               <span className="text-3xl font-bold tabular-nums" style={{ color }}>
                 {formatValue(last?.value, series.unit)}
               </span>
-              {changePct !== null && (
-                <span className={`flex items-center text-xs font-medium ${
-                  changePct > 0 ? 'text-green-500' : changePct < 0 ? 'text-red-500' : 'text-muted-foreground'
-                }`}>
-                  {changePct > 0 ? <TrendingUp className="w-3 h-3 mr-0.5" /> :
-                   changePct < 0 ? <TrendingDown className="w-3 h-3 mr-0.5" /> : null}
-                  {changePct > 0 ? '+' : ''}{changePct.toFixed(2)}% YoY
+              {change !== null && (
+                <span className="flex items-center text-xs font-medium" title={`Compared with ${yearAgo?.date}`}>
+                  {change > 0 ? <TrendingUp className="w-3 h-3 mr-1" /> : change < 0 ? <TrendingDown className="w-3 h-3 mr-1" /> : null}
+                  {comparison}
                 </span>
               )}
             </div>
@@ -200,10 +207,10 @@ function MacroCard({ series }: { series: FredSeriesDef }) {
             </p>
           </>
         )}
-        {pts.length > 0 && (
+        {!q.error && pts.length > 1 && (
           <div className="h-12 -mx-2">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={pts} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
+              <AreaChart data={spark} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id={`spark-${series.id}`} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor={color} stopOpacity={0.4} />
@@ -224,7 +231,7 @@ function MacroCard({ series }: { series: FredSeriesDef }) {
           </div>
         )}
         <div className="mt-2 text-[10px] text-muted-foreground">
-          {series.frequency} · {pts.length} pts · last: {last?.date ?? '—'}
+          {series.frequency} · {pts[0]?.date ?? '—'} → {last?.date ?? '—'}
         </div>
       </CardContent>
     </Card>
@@ -248,9 +255,11 @@ export default function Macro() {
     return Array.from(set);
   }, [series]);
 
+  const client = useQueryClient();
+  const refreshing = useIsFetching({ queryKey: ['/api/fred/data'] }) > 0 || list.isFetching;
   const refreshAll = () => {
-    list.refetch();
-    // each card will refetch on its own via useMacroData's refetchInterval
+    void list.refetch();
+    void client.invalidateQueries({ queryKey: ['/api/fred/data'] });
   };
 
   return (
@@ -272,17 +281,17 @@ export default function Macro() {
             >
               FRED API
             </a>
-            . {series.length} series covering liquidity, rates, inflation, employment, and financial conditions.
+            . Dates refer to observations, not releases. Changes compare with the nearest reading within a week of one year earlier. Rates use percentage points (pp).
           </p>
         </div>
         <Button
           variant="ghost"
           size="sm"
           onClick={refreshAll}
-          disabled={list.isLoading}
+          disabled={refreshing}
           className="gap-2"
         >
-          <RefreshCw className={`w-4 h-4 ${list.isLoading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
           Refresh
         </Button>
       </div>
@@ -327,12 +336,7 @@ export default function Macro() {
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground mb-3">
-              {String((list.error as Error).message).slice(0, 200)}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              If the error mentions <code>FRED_API_KEY</code>, set it in your Vercel project environment
-              variables (Project Settings → Environment Variables). Local dev reads from{' '}
-              <code>BitcoinHub/.env.local</code>.
+              The FRED catalog is unavailable. Retry or follow the source link above.
             </p>
             <Button onClick={refreshAll} className="mt-3">Retry</Button>
           </CardContent>

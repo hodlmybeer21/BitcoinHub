@@ -37,12 +37,12 @@ export default function Laws() {
         <title>Bitcoin Through the Laws — BitcoinHub</title>
         <meta
           name="description"
-          content="Network effects, adoption curves, and the Lindy Effect applied to Bitcoin. Live charts comparing BTC's growth to the internet's — same laws, same shapes."
+          content="Network effects, adoption curves, and the Lindy Effect applied to Bitcoin. Compare internet users with Bitcoin addresses and see where the analogy breaks."
         />
         <meta property="og:title" content="Bitcoin Through the Laws — BitcoinHub" />
         <meta
           property="og:description"
-          content="Network effects, adoption curves, and the Lindy Effect applied to Bitcoin — with live on-chain charts."
+          content="Network effects, adoption curves, and the Lindy Effect applied to Bitcoin in eight charts."
         />
       </Helmet>
 
@@ -73,9 +73,9 @@ export default function Laws() {
               variants={fadeInUp}
               className="text-muted-foreground max-w-2xl mx-auto text-lg leading-relaxed"
             >
-              People compare Bitcoin's growth to the internet's. They cite Metcalfe, Bass, Lindy,
-              Reed, Power Law, Stock-to-Flow. We took them literally. Here are the laws, the math,
-              and the live charts — with the data to back every claim.
+              One person can use a hundred Bitcoin addresses. One exchange can hold bitcoin for
+              thousands of people. Now put active addresses next to internet users. How much of
+              that curve is adoption, and how much is the way we count?
             </motion.p>
           </motion.div>
 
@@ -99,8 +99,8 @@ export default function Laws() {
               <Card className="bg-card/60 border-muted/20 text-center">
                 <CardContent className="pt-4 pb-4">
                   <Activity className="w-5 h-5 text-cyan-500 mx-auto mb-1" />
-                  <div className="text-xs text-muted-foreground uppercase tracking-wider">Live BTC data</div>
-                  <div className="text-2xl font-bold font-mono">3 feeds</div>
+                  <div className="text-xs text-muted-foreground uppercase tracking-wider">BTC activity</div>
+                  <div className="text-2xl font-bold font-mono">Addresses</div>
                 </CardContent>
               </Card>
             </motion.div>
@@ -117,8 +117,8 @@ export default function Laws() {
               <Card className="bg-card/60 border-muted/20 text-center">
                 <CardContent className="pt-4 pb-4">
                   <BookOpen className="w-5 h-5 text-emerald-500 mx-auto mb-1" />
-                  <div className="text-xs text-muted-foreground uppercase tracking-wider">Cadence</div>
-                  <div className="text-2xl font-mono">hourly</div>
+                  <div className="text-xs text-muted-foreground uppercase tracking-wider">Data mix</div>
+                  <div className="text-2xl font-mono">Feeds + snapshots</div>
                 </CardContent>
               </Card>
             </motion.div>
@@ -131,12 +131,12 @@ export default function Laws() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-10">
             <h2 className="text-2xl sm:text-3xl font-bold text-foreground mb-3">
-              Eight laws. One story.
+              Eight ways to read the charts
             </h2>
             <p className="text-muted-foreground max-w-2xl mx-auto">
-              Each law explains a different angle on Bitcoin's growth — and each has a chart with
-              live on-chain data below. The first three are the classics; the second three are
-              where it gets spicy.
+              Try changing one assumption. If a wallet starts using a fresh address for every payment,
+            the address count can rise without a single new customer. Squaring that count in
+            Metcalfe’s model magnifies the difference.
             </p>
           </div>
           <div className="grid md:grid-cols-3 gap-4">
@@ -240,9 +240,9 @@ export default function Laws() {
             </div>
           </div>
           <p className="text-[11px] text-muted-foreground/70 italic mt-6 leading-relaxed">
-            Charts are computed from public time-series and rendered with Recharts. The Lindy
-            obituary dataset is a curated subset of notable events — see 99bitcoins for the live
-            counter. Charts refresh every 1 hour (Metcalfe), 6 hours (Bass), 15 minutes (Lindy price).
+            A fresh price doesn’t update the rest of a chart. The Lightning, mining and balance
+            snapshots are estimates. Treat the obituary timeline as an illustration, not a verified tally.
+            The World Bank link reports a share of the population, while the chart uses estimated user counts.
           </p>
         </div>
       </section>

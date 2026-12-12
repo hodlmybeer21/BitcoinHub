@@ -1,6 +1,7 @@
 // BitcoinHub Workbench — Templates Gallery
 // /workbench/templates — browse + one-click-apply built-in indicator templates
 
+import { readToolData } from '@/components/workbench/data';
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -46,7 +47,7 @@ export default function WorkbenchTemplates() {
 
   const templatesQuery = useQuery<{ templates: Template[] }>({
     queryKey: ['/api/workbench/templates'],
-    queryFn: () => fetch('/api/workbench/templates').then(r => r.json()),
+    queryFn: () => fetch('/api/workbench/templates').then(r => readToolData<{ templates: Template[] }>(r, 'templates')),
     staleTime: 24 * 60 * 60 * 1000,
   });
 
@@ -119,7 +120,9 @@ export default function WorkbenchTemplates() {
 
         {/* Template grid */}
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {templatesQuery.isLoading ? (
+          {templatesQuery.isError ? (
+                  <Button variant="outline" onClick={() => templatesQuery.refetch()}>Retry templates</Button>
+                ) : templatesQuery.isLoading ? (
             Array.from({ length: 6 }).map((_, i) => (
               <Skeleton key={i} className="h-56 w-full" />
             ))

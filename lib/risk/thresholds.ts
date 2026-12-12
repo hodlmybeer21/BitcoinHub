@@ -227,7 +227,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     const { closes, timestamps, meta } = await fetchDailyCloses(symbol, FETCH_DAYS);
 
     const isBTC = symbol === 'BTC';
-    const series = computeRiskSeries(closes, isBTC);
+    const series = computeRiskSeries(closes, isBTC, timestamps);
 
     // Current risk = latest valid value from the risk series.
     let currentRisk = 0;

@@ -27,7 +27,7 @@ export function SubscribeButton({ compact = false }: { compact?: boolean }) {
         <DialogHeader>
           <DialogTitle>{NEWSLETTER_NAME}</DialogTitle>
           <DialogDescription>
-            {NEWSLETTER_TAGLINE} The free daily cycle chart, with sources, in your inbox.
+            {NEWSLETTER_TAGLINE} Subscribe through Substack to get new posts by email.
           </DialogDescription>
         </DialogHeader>
         {open && <SubstackSignup height={150} />}

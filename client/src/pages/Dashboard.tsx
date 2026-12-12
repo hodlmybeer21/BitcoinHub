@@ -1,27 +1,3 @@
-// BitcoinHub Analytics — full 🅐 rebuild (2026-08-21).
-//
-// Four tiers:
-//   1. KPI pulse           — F&G, ETF flows, risk band status (3 cards)
-//   2. Cycle position      — full apples-to-apples widget (1 card)
-//   3. At a glance         — Mayer Z, Pi Cycle, 200-WMA band, OI-based
-//                            liquidation zones (4 tiles, 2x2 on desktop)
-//   4. Deep tools          — icon-card tile grid (5 deep tabs)
-//
-// What changed vs the prior 6-panel layout:
-//   - Header renamed        "The Bitcoin Pulse" → "Live Bitcoin Analytics"
-//   - BTC price card DROPPED (home hero owns "what is BTC" — /analytics owns
-//     "what are the indicators telling me")
-//   - 5 new at-a-glance tiles added using existing endpoints only
-//   - <details> accordion REPLACED with icon-card grid
-//
-// Deferred (queued, need new endpoints / data sources):
-//   - BTC monthly returns     → /api/btc/monthly
-//   - M2 supply delta         → FRED M2SL needs to be added
-//   - 10Y TNX                 → FRED DGS10 needs to be added
-//   - CME FedWatch            → free source research needed
-//   - Live liquidation VOLUME → Coinglass paid (currently using Deribit OI
-//                                as proxy — annotated honestly in widget)
-
 import React from 'react';
 import { Link } from 'wouter';
 import {
@@ -60,71 +36,70 @@ export default function Dashboard() {
           {/* ── Header ── */}
           <header>
             <p className="text-[10px] uppercase tracking-[0.2em] text-amber-400 mb-1">
-              Analytics · Live
+              Market data
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Live Bitcoin Analytics
+              Bitcoin Analytics
             </h1>
             <p className="text-sm text-white/[0.55] mt-1 max-w-2xl">
-              The signals that mattered in the previous cycle — visible at a
-              glance. For deeper analysis, open a specialized dashboard
-              below.
+              Sources update on different schedules. Prices and indicators may be delayed.
+              Check each date before comparing signals. Historical patterns are not forecasts.
             </p>
           </header>
 
           {/* ── Tier 1: KPI pulse (3 cards) ── */}
           <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-5">
-              <p className="text-[9px] uppercase tracking-widest text-white/[0.3] mb-3">
+              <p className="text-[9px] uppercase tracking-widest text-white/65 mb-3">
                 Fear & Greed
               </p>
-              <FearGreedWidget />
+              <ErrorBoundary label="Fear &amp; Greed"><FearGreedWidget /></ErrorBoundary>
             </div>
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-5">
-              <p className="text-[9px] uppercase tracking-widest text-white/[0.3] mb-3">
+              <p className="text-[9px] uppercase tracking-widest text-white/65 mb-3">
                 BTC spot ETF flows
               </p>
-              <ETFFlowsWidget />
+              <ErrorBoundary label="ETF flows"><ETFFlowsWidget /></ErrorBoundary>
             </div>
-            <RiskOneLiner />
+            <ErrorBoundary label="Risk bands"><RiskOneLiner /></ErrorBoundary>
           </section>
 
           {/* ── Tier 2: Cycle position (apples-to-apples) ── */}
           <section>
-            <CyclePulseStub />
+            <ErrorBoundary label="Cycle position"><CyclePulseStub /></ErrorBoundary>
           </section>
 
           {/* ── Tier 3: At a glance — 4 indicator tiles (cycle signals) ── */}
           <section>
-            <h2 className="text-[10px] uppercase tracking-widest text-white/[0.35] mb-3">
+            <h2 className="text-[10px] uppercase tracking-widest text-white/65 mb-3">
               At a glance · Cycle signals
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <MayerTile />
-              <PiCycleTopTile />
-              <BMSTile />
-              <LiquidationZonesTile />
+              <ErrorBoundary label="Mayer Multiple"><MayerTile /></ErrorBoundary>
+              <ErrorBoundary label="Pi Cycle"><PiCycleTopTile /></ErrorBoundary>
+              <ErrorBoundary label="BMS"><BMSTile /></ErrorBoundary>
+              <ErrorBoundary label="Liquidation zones"><LiquidationZonesTile /></ErrorBoundary>
             </div>
           </section>
 
           {/* ── Tier 3.5: At a glance — Macro & derivatives (6 tiles) ── */}
           <section>
-            <h2 className="text-[10px] uppercase tracking-widest text-white/[0.35] mb-3">
+            <h2 className="text-[10px] uppercase tracking-widest text-white/65 mb-3">
               At a glance · Macro & derivatives
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              <BtcMonthlyReturnsTile />
-              <M2SupplyTile />
-              <TnxTile />
-              <FedWatchTile />
-              <NuplProxyTile />
-              <RealLiquidationsTile />
+              <ErrorBoundary label="Monthly returns"><BtcMonthlyReturnsTile /></ErrorBoundary>
+              <ErrorBoundary label="M2 supply"><M2SupplyTile /></ErrorBoundary>
+              <ErrorBoundary label="Treasury yield"><TnxTile /></ErrorBoundary>
+              <ErrorBoundary label="FedWatch"><FedWatchTile /></ErrorBoundary>
+              <ErrorBoundary label="NUPL proxy"><NuplProxyTile /></ErrorBoundary>
+              <ErrorBoundary label="Liquidations"><RealLiquidationsTile /></ErrorBoundary>
             </div>
           </section>
 
           {/* ── Tier 4: Deep tools (icon-card tile grid) ── */}
           <section>
-            <h2 className="text-[10px] uppercase tracking-widest text-white/[0.35] mb-3">
+            <h2 className="text-[10px] uppercase tracking-widest text-white/65 mb-3">
               Deep tools
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

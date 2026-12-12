@@ -22,8 +22,8 @@ const Newsletter = () => {
     },
     {
       icon: BookOpen,
-      title: 'Learning Path Updates',
-      description: 'Hear about new simulations, lessons and tools added to BitcoinHub.'
+      title: 'Learning tools',
+      description: 'Try the lessons and simulations here on BitcoinHub without subscribing.'
     }
   ];
 
@@ -44,7 +44,7 @@ const Newsletter = () => {
             {NEWSLETTER_NAME}
           </h1>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            {NEWSLETTER_TAGLINE} The BitcoinHub newsletter lives on Substack. Subscribe below and Substack sends the confirmation email.
+            {NEWSLETTER_TAGLINE} The BitcoinHub newsletter lives on Substack. Prefer to read first? <a className="text-primary underline" href="https://hodlmybeermacro.substack.com/archive">Browse the archive</a> before subscribing.
           </p>
         </motion.div>
 

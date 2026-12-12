@@ -4,19 +4,19 @@ import { LegalPage } from "./LegalPage";
 // no accounts, no analytics or ad scripts, Substack embed for the newsletter,
 // anonymous Workbench sync (lib/persistence), Vercel hosting.
 const Privacy = () => (
-  <LegalPage title="Privacy" updated="October 24, 2026">
+  <LegalPage title="Privacy" updated="December 12, 2026">
     <section>
       <h2>The short version</h2>
       <p>
         BitcoinHub has no accounts, no ads and no analytics or tracking scripts. We don't ask for your name and we
-        don't sell or share data about you.
+        don't sell personal information. Your browser connects to the services listed below.
       </p>
     </section>
 
     <section>
       <h2>Newsletter</h2>
       <p>
-        The signup form is Substack's own embed for HODL My Beer Macro. If you subscribe, your email address goes
+        Loading the signup form connects your browser to Substack, even before you subscribe. The form is Substack's own embed for HODL My Beer Macro. If you subscribe, your email address goes
         to Substack, not to BitcoinHub, and{" "}
         <a href="https://substack.com/privacy" target="_blank" rel="noopener noreferrer">Substack's privacy policy</a>{" "}
         applies. You can unsubscribe from any email.
@@ -28,7 +28,7 @@ const Privacy = () => (
       <p>
         We use your browser's local storage, not cookies, to remember a few things on your device: your theme,
         which lessons you've finished, and tools you've saved. It also holds a random ID that is not tied
-        to your name or email. Clearing your browser's site data removes all of it.
+        to your name or email. Clearing your browser's site data removes local copies and the ID, not records already saved to the server.
       </p>
     </section>
 

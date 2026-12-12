@@ -4,6 +4,7 @@
 
 'use client';
 
+import { backtestAssumptions, benchmarkName, readToolData } from '@/components/workbench/data';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRoute } from 'wouter';
@@ -86,9 +87,9 @@ export default function WorkbenchBacktestDetail() {
   const [, params] = useRoute<{ id: string }>('/workbench/backtests/:id');
   const id = params?.id;
 
-  const { data, isLoading, error } = useQuery<BacktestDetail>({
+  const { data, isLoading, error, refetch } = useQuery<BacktestDetail>({
     queryKey: ['/api/workbench/backtest', id],
-    queryFn: () => fetch(`/api/workbench/backtest/${id}`).then(r => r.json()),
+    queryFn: () => fetch(`/api/workbench/backtest/${id}`).then(r => readToolData<BacktestDetail>(r)),
     enabled: !!id,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
@@ -121,9 +122,13 @@ export default function WorkbenchBacktestDetail() {
     }
   }
 
-  function copyLink() {
+  async function copyLink() {
     if (typeof window === 'undefined') return;
-    navigator.clipboard?.writeText(window.location.href);
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+    } catch {
+      window.prompt('Clipboard unavailable. Copy this link manually:', window.location.href);
+    }
   }
 
   if (isLoading) {
@@ -143,27 +148,9 @@ export default function WorkbenchBacktestDetail() {
           <CardContent className="py-12 text-center space-y-3">
             <AlertCircle className="h-8 w-8 mx-auto text-red-400" />
             <div className="font-semibold text-foreground">
-              {data === undefined ? 'Backtest not found or not public.' : 'Failed to load backtest.'}
+              {error?.message || 'Backtest unavailable.'}
             </div>
-            <Button asChild variant="outline">
-              <Link href="/workbench/backtests">
-                <ArrowLeft className="h-4 w-4 mr-2" /> Back to gallery
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  // Server returns 404 as { error: '...' }; show the same not-found UI.
-  if ((data as any).error) {
-    return (
-      <div className="min-h-screen bg-background max-w-6xl mx-auto px-4 py-8">
-        <Card>
-          <CardContent className="py-12 text-center space-y-3">
-            <AlertCircle className="h-8 w-8 mx-auto text-red-400" />
-            <div className="font-semibold text-foreground">{(data as any).error}</div>
+            <Button variant="outline" onClick={() => refetch()}>Retry</Button>
             <Button asChild variant="outline">
               <Link href="/workbench/backtests">
                 <ArrowLeft className="h-4 w-4 mr-2" /> Back to gallery
@@ -271,18 +258,18 @@ export default function WorkbenchBacktestDetail() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Stats</CardTitle>
-            <CardDescription>Strategy returns vs benchmark (BTC buy-and-hold or equal-weight portfolio).</CardDescription>
+            <CardDescription>{backtestAssumptions}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <StatCard label="Strategy Return" value={fmtPct(r.stats.totalReturnPct)} accent={r.stats.alphaPct >= 0 ? 'green' : 'red'} sub={`Buy & Hold: ${fmtPct(r.stats.benchmarkReturnPct)}`} />
-              <StatCard label="Alpha" value={fmtPct(r.stats.alphaPct)} accent={r.stats.alphaPct >= 0 ? 'green' : 'red'} sub="vs buy & hold" />
+              <StatCard label="Strategy Return" value={fmtPct(r.stats.totalReturnPct)} accent={r.stats.alphaPct >= 0 ? 'green' : 'red'} sub={`${benchmarkName(r.mode)}: ${fmtPct(r.stats.benchmarkReturnPct)}`} />
+              <StatCard label="Return difference" value={fmtPct(r.stats.alphaPct).replace('%', ' pp')} accent={r.stats.alphaPct >= 0 ? 'green' : 'red'} sub="vs benchmark" />
               <StatCard label="Annualized (CAGR)" value={fmtPct(r.stats.annualizedReturnPct)} accent="neutral" />
               <StatCard label="Sharpe Ratio" value={r.stats.sharpeRatio.toFixed(2)} accent={r.stats.sharpeRatio >= 1 ? 'green' : r.stats.sharpeRatio >= 0 ? 'neutral' : 'red'} sub="annualized, 0 rf" />
               <StatCard label="Max Drawdown" value={fmtPct(r.stats.maxDrawdownPct)} accent="red" />
-              <StatCard label="Win Rate" value={fmtPct(r.stats.winRatePct)} accent="neutral" sub={`in-position days (${r.stats.totalDays} total)`} />
-              <StatCard label="Exposure" value={fmtPct(r.stats.exposurePct)} accent="neutral" sub={`${r.stats.numTrades} trades`} />
-              <StatCard label="Days" value={r.stats.totalDays.toLocaleString()} accent="neutral" sub={`${r.stats.signalDays} in position`} />
+              <StatCard label="Positive days" value={fmtPct(r.stats.winRatePct)} accent="neutral" sub={`on positive signal days (${r.stats.totalDays} total)`} />
+              <StatCard label="Positive signals" value={fmtPct(r.stats.exposurePct)} accent="neutral" sub={`${r.stats.numTrades} signal switches`} />
+              <StatCard label="Days" value={r.stats.totalDays.toLocaleString()} accent="neutral" sub={`${r.stats.signalDays} positive signals`} />
             </div>
           </CardContent>
         </Card>
@@ -327,13 +314,13 @@ export default function WorkbenchBacktestDetail() {
                     labelStyle={{ color: '#fb923c' }}
                     formatter={(v: number) => [`${v.toFixed(3)}x`, '']}
                   />
-                  <Line type="monotone" dataKey="benchmark" stroke="#888" strokeWidth={1.5} dot={false} name="Buy & Hold" />
+                  <Line type="monotone" dataKey="benchmark" stroke="#888" strokeWidth={1.5} dot={false} name={benchmarkName(r.mode)} />
                   <Line type="monotone" dataKey="strategy" stroke="#fb923c" strokeWidth={2} dot={false} name="Strategy" />
                 </LineChart>
               </ResponsiveContainer>
               <div className="flex items-center gap-4 text-[10px] mt-2 text-muted-foreground">
                 <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-[#fb923c] inline-block"></span> Strategy</span>
-                <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-[#888] inline-block"></span> Buy &amp; Hold</span>
+                <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-[#888] inline-block"></span> {benchmarkName(r.mode)}</span>
                 <span className="ml-auto">{r.equityCurve.length.toLocaleString()} daily points</span>
               </div>
             </CardContent>

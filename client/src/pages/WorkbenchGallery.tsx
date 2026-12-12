@@ -3,6 +3,7 @@
 
 'use client';
 
+import { readToolData } from '@/components/workbench/data';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'wouter';
@@ -42,9 +43,9 @@ export default function WorkbenchGallery() {
   const [toast, setToast] = useState<string | null>(null);
   const [forkingId, setForkingId] = useState<number | null>(null);
 
-  const { data, isLoading, error } = useQuery<GalleryResponse>({
+  const { data, isLoading, error, refetch } = useQuery<GalleryResponse>({
     queryKey: ['/api/persistence/gallery'],
-    queryFn: () => fetch('/api/persistence/gallery').then(r => r.json()),
+    queryFn: () => fetch('/api/persistence/gallery').then(r => readToolData<GalleryResponse>(r, 'items')),
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
@@ -127,7 +128,7 @@ export default function WorkbenchGallery() {
         ) : error ? (
           <Card>
             <CardContent className="py-12 text-center text-red-500">
-              Failed to load gallery. Please try again.
+              Failed to load gallery. <Button variant="outline" onClick={() => refetch()}>Retry</Button>
             </CardContent>
           </Card>
         ) : !data?.items?.length ? (

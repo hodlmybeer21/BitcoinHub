@@ -19,10 +19,10 @@ export default function About() {
         <a href={SUBSTACK_BASE} target="_blank" rel="noopener noreferrer" className="text-primary underline">
           {NEWSLETTER_NAME}
         </a>{' '}
-        newsletter on Substack. Every number on the site comes from a public source listed on{' '}
-        <Link href="/sources" className="text-primary underline">Sources</Link>; when a source is late or down we
-        say so instead of filling the gap, and opinion (like the Cycle Pulse) is labeled as editorial. There are no
-        accounts, ads or trackers (see <Link href="/privacy" className="text-primary underline">Privacy</Link>).
+        newsletter on Substack. Count the blocks since a halving and we should all get the same answer.
+        Ask whether we’re late in the cycle and we might disagree. Cycle Pulse is our read.
+        Check the inputs on <Link href="/sources" className="text-primary underline">Sources</Link>
+        {' '}and see what your browser shares on <Link href="/privacy" className="text-primary underline">Privacy</Link>.
         Everything here is education, not financial advice, and past cycles don't guarantee future ones.
       </p>
     </div>

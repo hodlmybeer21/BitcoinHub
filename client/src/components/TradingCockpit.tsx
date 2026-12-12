@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { formatCurrency, formatPercentage } from "@/lib/utils";
 import { ArrowUp, ArrowDown, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BitcoinMarketData } from "@/lib/types";
@@ -15,30 +15,26 @@ import OptionsFlowWidget from "@/components/OptionsFlowWidget";
 import LiquidityWidget from "@/components/LiquidityWidget";
 import DebtLiquidityPanel from "@/components/analytics/DebtLiquidityPanel";
 
-const TIMEFRAMES = ['1m', '5m', '1h', '1D', '1W', '1M', '3M', '1Y', 'ALL'] as const;
+const TIMEFRAMES = ['1D', '1W', '1M', '3M', '1Y', 'ALL'] as const;
 type Timeframe = typeof TIMEFRAMES[number];
 
 const TradingCockpit = () => {
-  const [lastUpdate, setLastUpdate] = useState<Date>(new Date());
   const [timeframe, setTimeframe] = useState<Timeframe>('1D');
   
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setLastUpdate(new Date());
-    }, 60000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const { data: bitcoinData, isLoading: isLoadingBitcoinData } = useQuery({
+  const { data: bitcoinData, dataUpdatedAt, isError, isLoading: isLoadingBitcoinData } = useQuery({
     queryKey: ["/api/bitcoin/market-data"],
     refetchInterval: 60000,
   });
 
-  const { data: chartData } = useQuery({
+  const { data: chartData, isLoading: chartLoading } = useQuery({
     queryKey: ["/api/bitcoin/chart", timeframe],
     queryFn: async () => {
       const res = await fetch(`/api/bitcoin/chart?timeframe=${timeframe}`);
-      return res.json();
+      if (!res.ok) throw new Error('Chart unavailable');
+      const points = await res.json();
+      if (!Array.isArray(points)) throw new Error('Unrecognized chart');
+      return points;
+
     },
     refetchInterval: 60000,
   });
@@ -47,43 +43,32 @@ const TradingCockpit = () => {
     window.location.reload();
   };
 
-  if (isLoadingBitcoinData) {
-    return (
-      <div className="flex flex-col min-h-screen bg-background">
-        <div className="flex items-center justify-center min-h-screen">
-          <p className="text-muted-foreground">Loading trading cockpit...</p>
-        </div>
-      </div>
-    );
-  }
+
 
   const marketData = bitcoinData as BitcoinMarketData;
-  const currentPrice = marketData?.current_price?.usd || 0;
-  const priceChangePercentage = marketData?.price_change_percentage_24h || 0;
+  const currentPrice = marketData?.current_price?.usd;
+  const priceChangePercentage = marketData?.price_change_percentage_24h;
   const isPositiveChange = priceChangePercentage >= 0;
-
-  // Calculate chart position for the progress bar
-  const chartPrices = chartData?.map((d: { price: number }) => d.price) || [];
-  const minPrice = chartPrices.length ? Math.min(...chartPrices) : currentPrice * 0.98;
-  const maxPrice = chartPrices.length ? Math.max(...chartPrices) : currentPrice * 1.02;
-  const priceRange = maxPrice - minPrice;
-  const chartPosition = priceRange > 0 ? ((currentPrice - minPrice) / priceRange) * 100 : 50;
+  const usd = (n: number, scale = 1, suffix = '') => Number.isFinite(n) && n > 0 ? formatCurrency(n/scale, 'USD', 2) + suffix : '—';
+  const chartPrices = Array.isArray(chartData) ? chartData.map(d => d?.price).filter(p => Number.isFinite(p) && p>0) : [];
+  const minPrice = Math.min(...chartPrices);
+  const priceRange = Math.max(...chartPrices) - minPrice;
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
       {/* Header: BTC Price + Chart */}
       <header className="border-b border-muted/20 pb-4 mb-6">
-        <div className="flex justify-between items-center mb-2">
+        <div className="flex flex-wrap justify-between items-center mb-2">
           <h1 className="text-sm font-semibold text-muted-foreground tracking-wider">BTC/USD · BITCOIN</h1>
           <div className="flex items-center space-x-2">
             <span className="text-xs text-muted-foreground">
-              Last updated: {lastUpdate.toLocaleTimeString()}
+              {isError ? 'Refresh failed · ' : ''}{isLoadingBitcoinData ? 'Loading quote…' : dataUpdatedAt && currentPrice > 0 ? `Fetched ${new Date(dataUpdatedAt).toLocaleString()}` : 'Quote unavailable'}
             </span>
             <Button 
               variant="ghost" 
               size="icon"
               className="h-8 w-8" 
-              onClick={handleRefresh}
+              aria-label="Refresh market data" onClick={handleRefresh}
             >
               <RefreshCw size={16} />
             </Button>
@@ -91,20 +76,21 @@ const TradingCockpit = () => {
         </div>
         
         <div className="flex items-center justify-between flex-wrap gap-4">
-          <div className="flex items-baseline gap-4">
+          <div className="flex flex-wrap items-baseline gap-4">
             <h2 className="text-4xl sm:text-5xl md:text-6xl font-mono font-bold text-foreground">
-              {formatCurrency(currentPrice)}
+              {usd(currentPrice)}
             </h2>
             <div className="flex items-center gap-2">
+              {Number.isFinite(priceChangePercentage) && <>
               {isPositiveChange ? (
                 <ArrowUp className="text-[hsl(var(--positive))] h-6 w-6" />
               ) : (
                 <ArrowDown className="text-[hsl(var(--negative))] h-6 w-6" />
               )}
               <span className={`text-xl font-mono font-medium ${isPositiveChange ? 'text-[hsl(var(--positive))]' : 'text-[hsl(var(--negative))]'}`}>
-                {formatPercentage(priceChangePercentage)}
+                {Number.isFinite(priceChangePercentage) ? formatPercentage(priceChangePercentage) : '—'}
               </span>
-              <span className="text-sm text-muted-foreground">(24h)</span>
+              <span className="text-sm text-muted-foreground">(24h)</span></>}
             </div>
           </div>
           
@@ -112,45 +98,41 @@ const TradingCockpit = () => {
             <div>
               <p className="text-xs text-muted-foreground">24h High</p>
               <p className="text-sm font-mono font-medium text-[hsl(var(--positive))]">
-                {formatCurrency(marketData?.high_24h?.usd || 0)}
+                {usd(marketData?.high_24h?.usd)}
               </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">24h Low</p>
               <p className="text-sm font-mono font-medium text-[hsl(var(--negative))]">
-                {formatCurrency(marketData?.low_24h?.usd || 0)}
+                {usd(marketData?.low_24h?.usd)}
               </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Market Cap</p>
               <p className="text-sm font-mono font-medium text-foreground">
-                {formatCurrency((marketData?.market_cap?.usd || 0) / 1e12, 'USD', 2)}T
+                {usd(marketData?.market_cap?.usd, 1e12, 'T')}
               </p>
             </div>
           </div>
         </div>
 
         {/* Mini Price Chart */}
-        {chartPrices.length > 0 && (
+        {chartPrices.length < 2 ? <p role="status">{chartLoading ? 'Loading chart…' : 'Chart unavailable for this period.'}</p> : (
           <div className="mt-4">
             <div className="h-16 w-full bg-muted/20 rounded-md overflow-hidden relative">
-              <svg viewBox={`0 0 ${chartPrices.length} 100`} preserveAspectRatio="none" className="w-full h-full">
+              <svg viewBox="0 0 100 100" role="img" aria-label={`Bitcoin price in USD · ${timeframe}`} preserveAspectRatio="none" className="w-full h-full">
                 <polyline
                   fill="none"
-                  stroke={isPositiveChange ? "hsl(var(--positive))" : "hsl(var(--negative))"}
+                  stroke={chartPrices[chartPrices.length - 1] >= chartPrices[0] ? "hsl(var(--positive))" : "hsl(var(--negative))"}
                   strokeWidth="1.5"
                   points={chartPrices.map((p: number, i: number) => {
                     const x = (i / (chartPrices.length - 1)) * 100;
-                    const y = 100 - ((p - minPrice) / priceRange) * 100;
+                    const y = priceRange ? 99 - ((p - minPrice) / priceRange) * 98 : 50;
                     return `${x},${y}`;
                   }).join(" ")}
                 />
               </svg>
-              {/* Current price indicator */}
-              <div 
-                className="absolute top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-primary"
-                style={{ left: `${chartPosition}%` }}
-              />
+
             </div>
           </div>
         )}
@@ -185,31 +167,31 @@ const TradingCockpit = () => {
             <div className="flex justify-between">
               <span className="text-muted-foreground">Market Cap</span>
               <span className="font-mono font-medium">
-                {formatCurrency((marketData?.market_cap?.usd || 0) / 1e12, 'USD', 2)}T
+                {usd(marketData?.market_cap?.usd, 1e12, 'T')}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">24h Volume</span>
               <span className="font-mono font-medium">
-                {formatCurrency((marketData?.total_volume?.usd || 0) / 1e9, 'USD', 2)}B
+                {usd(marketData?.total_volume?.usd, 1e9, 'B')}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Circulating Supply</span>
               <span className="font-mono font-medium">
-                {(marketData?.circulating_supply || 0).toLocaleString()} BTC
+                {marketData?.circulating_supply ? marketData.circulating_supply.toLocaleString() + ' BTC' : '—'}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">24h Change</span>
               <span className={`font-mono font-medium ${isPositiveChange ? 'text-[hsl(var(--positive))]' : 'text-[hsl(var(--negative))]'}`}>
-                {formatPercentage(priceChangePercentage)}
+                {Number.isFinite(priceChangePercentage) ? formatPercentage(priceChangePercentage) : '—'}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">All-Time High</span>
               <span className="font-mono font-medium text-amber-500">
-                {formatCurrency(marketData?.ath?.usd || 0)}
+                {usd(marketData?.ath?.usd)}
               </span>
             </div>
           </CardContent>

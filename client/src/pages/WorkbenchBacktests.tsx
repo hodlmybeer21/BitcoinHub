@@ -5,6 +5,7 @@
 
 'use client';
 
+import { readToolData } from '@/components/workbench/data';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
@@ -65,9 +66,9 @@ export default function WorkbenchBacktests() {
   const queryClient = useQueryClient();
   const [toast] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery<BacktestsResponse>({
+  const { data, isLoading, error, refetch } = useQuery<BacktestsResponse>({
     queryKey: ['/api/workbench/backtests'],
-    queryFn: () => fetch('/api/workbench/backtests').then(r => r.json()),
+    queryFn: () => fetch('/api/workbench/backtests').then(r => readToolData<BacktestsResponse>(r, 'items')),
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
@@ -81,7 +82,7 @@ export default function WorkbenchBacktests() {
     <div className="min-h-screen bg-background">
       <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col md:flex-row items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1">
               <BookOpen className="h-6 w-6 text-orange-500" />
@@ -93,7 +94,7 @@ export default function WorkbenchBacktests() {
               <Link href="/workbench" className="text-orange-400 hover:underline">Workbench</Link>.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button onClick={refresh} variant="outline" size="sm">
               Refresh
             </Button>
@@ -116,7 +117,7 @@ export default function WorkbenchBacktests() {
         ) : error ? (
           <Card>
             <CardContent className="py-12 text-center text-red-500">
-              Failed to load backtest gallery. Please try again.
+              Failed to load backtest gallery. <Button variant="outline" onClick={() => refetch()}>Retry</Button>
             </CardContent>
           </Card>
         ) : !data?.items?.length ? (
@@ -178,10 +179,10 @@ export default function WorkbenchBacktests() {
                           </div>
                         </div>
                         <div className="bg-muted/20 rounded p-2">
-                          <div className="text-[10px] text-muted-foreground uppercase tracking-wide">Alpha</div>
+                          <div className="text-[10px] text-muted-foreground uppercase tracking-wide">vs benchmark</div>
                           <div className={`font-mono font-semibold flex items-center gap-1 ${stats.alphaPct >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                             {stats.alphaPct >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                            {fmtPct(stats.alphaPct)}
+                            {fmtPct(stats.alphaPct).replace('%', ' pp')}
                           </div>
                         </div>
                         <div className="bg-muted/20 rounded p-2">

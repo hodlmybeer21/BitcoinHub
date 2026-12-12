@@ -19,19 +19,19 @@ const ROUTES: Record<string, RouteMeta> = {
   "/cycle": { title: "The 4-Year Bitcoin Cycle" + SUFFIX, description: "Where Bitcoin sits in its 4-year halving cycle, from halving to top to the Q4 bottom window." },
   "/cycle/compare": { title: "Compare Bitcoin Cycles" + SUFFIX, description: "Overlay Bitcoin's halving cycles side by side to compare drawdowns and recoveries." },
   "/analytics": { title: "Bitcoin Analytics" + SUFFIX, description: "Bitcoin price, on-chain, macro and derivatives indicators in one dashboard: M2, 10-year yield, funding, options open interest and more." },
-  "/analytics/cockpit": { title: "Trading Cockpit" + SUFFIX, description: "Bitcoin market cockpit: live price, macro indicators, liquidity, options flow, funding rates and Treasury auctions." },
+  "/analytics/cockpit": { title: "Trading Cockpit" + SUFFIX, description: "Bitcoin market cockpit: market snapshots, macro indicators, liquidity, options flow, funding rates and Treasury auctions." },
   "/learn": { title: "Learn Bitcoin" + SUFFIX, description: "Interactive Bitcoin education: learn by doing, with hands-on simulations." },
   "/games": { title: "Bitcoin Games" + SUFFIX, description: "Interactive Bitcoin education: games and simulations that teach by doing." },
   "/web-resources": { title: "Bitcoin Web Resources" + SUFFIX, description: "Curated Bitcoin charts and tools: M2 vs BTC, liquidation heatmaps, Pi Cycle Top and the Fear & Greed Index." },
-  "/legislation": { title: "Crypto Legislation Tracker" + SUFFIX, description: "Live US crypto bill status from congress.gov, with editorial framing for what it means for Bitcoin." },
+  "/legislation": { title: "Crypto Legislation Tracker" + SUFFIX, description: "US crypto bill status from congress.gov, with editorial framing for what it means for Bitcoin." },
   "/dca-simulator": { title: "Bitcoin DCA Simulator" + SUFFIX, description: "See what a monthly Bitcoin purchase from any start year would be worth today." },
   "/newsletter": { title: "Newsletter" + SUFFIX, description: "HODL My Beer Macro on Substack: Bitcoin cycle, macro and Fourth Turning notes." },
   "/privacy": { title: "Privacy" + SUFFIX, description: "No accounts, no trackers: what BitcoinHub stores and which third parties your browser talks to." },
   "/terms": { title: "Terms of use" + SUFFIX, description: "Plain-language terms for BitcoinHub: free, educational, not financial advice." },
-  "/login": { title: "Log in" + SUFFIX, description: "Log in to BitcoinHub." },
-  "/register": { title: "Create an account" + SUFFIX, description: "Create a BitcoinHub account." },
-  "/forgot-password": { title: "Reset password" + SUFFIX, description: "Reset your BitcoinHub password." },
-  "/portfolio": { title: "Portfolio" + SUFFIX, description: "Portfolio tracking for BitcoinHub accounts." },
+  "/login": { title: "No sign-in needed" + SUFFIX, description: "Use BitcoinHub without a password. Find saved tools on your original browser." },
+  "/register": { title: "No sign-in needed" + SUFFIX, description: "Use BitcoinHub without a password. Find saved tools on your original browser." },
+  "/forgot-password": { title: "No sign-in needed" + SUFFIX, description: "Use BitcoinHub without a password. Find saved tools on your original browser." },
+  "/portfolio": { title: "Portfolio" + SUFFIX, description: "Portfolio tracking is paused. Explore historical scenarios instead." },
   "/portfolio/mpt": { title: "Modern Portfolio Theory for Crypto" + SUFFIX, description: "Build a crypto portfolio across halving cycles: efficient frontier, max-Sharpe weights and rebalance targets." },
   "/workbench": { title: "Backtest Workbench" + SUFFIX, description: "Build custom Bitcoin indicators from BitcoinHub's data sources with no code, then backtest them." },
   "/workbench/templates": { title: "Backtest Templates" + SUFFIX, description: "Starter Bitcoin strategy templates for the backtest workbench." },
@@ -51,5 +51,5 @@ export function metaForPath(pathname: string): RouteMeta & { canonical: string; 
   const clean = (pathname.split(/[?#]/)[0] || "/").replace(/\/+$/, "") || "/";
   let meta = ROUTES[clean];
   if (!meta && clean.startsWith("/workbench/backtests/")) meta = { title: "Backtest" + SUFFIX, description: "A Bitcoin strategy backtest from the BitcoinHub workbench." };
-  return { ...(meta ?? DEFAULT), canonical: SITE_ORIGIN + (clean === "/" ? "" : clean), noindex: NOINDEX_PATHS.includes(clean) };
+  return { ...(meta ?? DEFAULT), canonical: SITE_ORIGIN + (clean === "/" ? "" : clean), noindex: !meta || NOINDEX_PATHS.includes(clean) || clean.startsWith("/workbench/backtests") };
 }
